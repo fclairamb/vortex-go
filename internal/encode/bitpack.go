@@ -108,9 +108,7 @@ func pack(dst, raw []byte, width, w int) {
 func Histogram[T Int](v []T, nulls []bool, h []int) {
 	clear(h)
 	if b, ok := any(v).([]uint8); ok && nulls == nil {
-		for x, n := range ByteCounts(b) {
-			h[bits.Len8(uint8(x))] += n
-		}
+		histogramOfBytes(b, h)
 		return
 	}
 	for i, x := range v {
@@ -119,6 +117,14 @@ func Histogram[T Int](v []T, nulls []bool, h []int) {
 		} else {
 			h[bits.Len64(ubits(x))]++
 		}
+	}
+}
+
+// histogramOfBytes is Histogram for bytes with no null, from their counts: it is apart so
+// that the integers of the other widths do not carry the 256 counts in their frame.
+func histogramOfBytes(v []uint8, h []int) {
+	for x, n := range ByteCounts(v) {
+		h[bits.Len8(uint8(x))] += n
 	}
 }
 
