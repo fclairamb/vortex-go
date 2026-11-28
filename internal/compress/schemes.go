@@ -404,6 +404,14 @@ func (st intStats) framed() bool {
 func (st intStats) long(rows int) bool { return st.valid > 0 && rows >= runThreshold*st.runs }
 
 func statsOfInts[T encode.Int](v []T, nulls []bool) intStats {
+	if b, ok := any(v).([]uint8); ok && nulls == nil && len(b) > 0 {
+		return statsOfBytes(b)
+	}
+	return statsOfWords(v, nulls)
+}
+
+// statsOfWords is statsOfInts for the integers of every width, with or without nulls.
+func statsOfWords[T encode.Int](v []T, nulls []bool) intStats {
 	var st intStats
 	var lo, hi T
 	if nulls == nil && len(v) > 0 {
@@ -440,6 +448,43 @@ func statsOfInts[T encode.Int](v []T, nulls []bool) intStats {
 	st.packW = bits.Len64(uint64(hi) & mask)
 	st.forW = bits.Len64(uint64(hi-lo) & mask)
 	return st
+}
+
+// statsOfBytes is statsOfInts for bytes with no null, the bytes of a uuid column say: the
+// smallest and the largest come from the counts of the 256 values, and the runs from the
+// bytes 8 at a time.
+func statsOfBytes(v []uint8) intStats {
+	c := encode.ByteCounts(v)
+	lo, hi := 0, 255
+	for c[lo] == 0 {
+		lo++
+	}
+	for c[hi] == 0 {
+		hi--
+	}
+	return intStats{
+		valid: len(v), runs: runsOfBytes(v), minZero: lo == 0,
+		packW: bits.Len(uint(hi)), forW: bits.Len(uint(hi - lo)),
+	}
+}
+
+// runsOfBytes is the number of runs of equal bytes of v, which is not empty: one more than
+// the bytes that differ from the one before. Eight bytes are compared with the eight before
+// them in one exclusive or, whose bytes that are not zero are counted: the high bit of a
+// byte of (x&low7)+low7 | x is set when the byte of x is not zero.
+func runsOfBytes(v []uint8) int {
+	const low7 = 0x7f7f7f7f7f7f7f7f
+	runs, i := 1, 1
+	for ; i+8 <= len(v); i += 8 {
+		x := binary.LittleEndian.Uint64(v[i:]) ^ binary.LittleEndian.Uint64(v[i-1:])
+		runs += bits.OnesCount64(((x&low7 + low7) | x) &^ low7)
+	}
+	for ; i < len(v); i++ {
+		if v[i] != v[i-1] {
+			runs++
+		}
+	}
+	return runs
 }
 
 // constantNumbers is the constant array of the numbers v, under their validity when the compressor

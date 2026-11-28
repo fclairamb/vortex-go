@@ -476,10 +476,18 @@ bench of the pull request is the judge.
    they are asked for. Cost: a malformed layout is then reported by the scan that reaches
    it, not by `OpenFile`, and `open_test.go` pins the errors of a malformed layout at open:
    it is a decision before it is a patch.
-6. **One pass for the statistics and the histogram of integers.** `ints` runs `statsOfInts`
-   (min, max, runs), then `spread` (distinct, top) on a trial, then `BitPackBest` runs
-   `Histogram` (bit lengths) over the same values. For 8-bit values the three are one table
-   of 256 counters filled once: min, max, distinct, top and the histogram all come from it.
+6. **One pass for the statistics and the histogram of integers.** Done for the bytes on
+   2026-11-28, as two fast passes rather than one: after #82, `statsOfInts[uint8]` was still
+   11.6 % of `dbbat_narrow/write_default` and `Histogram[uint8]` 7.5 % (one increment per
+   byte waits for the one before when the values repeat, and the test of the runs is a
+   branch that random bytes mispredict). Bytes with no null now go through
+   `encode.ByteCounts` (four tables of 256 counters, filled in turn: the minimum, the
+   maximum and the histogram come from it) and `runsOfBytes` (8 bytes compared with the 8
+   before in one exclusive or). The kernels: statistics 1.35 → 0.60 ns per byte, histogram
+   1.80 → 0.45. The files are byte-identical. End to end (interleaved, 9 runs, load 9):
+   `dbbat_narrow/write_default` 81.0 → 57.7 ms (−29 %, p=0.031), `dbbat_wide/write_default`
+   271 → 240 ms (−11 %, p=0.019), the others without direction. Not done: `spread`
+   (distinct, top) could read the same counts.
 7. **The ranges of the strings as 32 bits.** A decoded string column is `Data` plus
    `Starts` and `Ends`, two `[]int`: 16 bytes of ranges per row, more than the bytes of a
    short string (the `city` of `gen16`). One `[]uint32` of `rows + 1` offsets is 4 bytes per
