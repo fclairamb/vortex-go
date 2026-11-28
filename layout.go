@@ -103,7 +103,6 @@ type flat struct {
 	t     array.DType
 	opt   array.Options
 	sel   *array.Arena // the buffers of the rows takeSel returned last
-	idx   []int        // the rows of the segment takeSel decodes
 	slot  array.Array  // the rows take returns
 	rows  int          // the rows of the segment
 	pos   int
@@ -156,11 +155,7 @@ func (r *flat) done() {
 func (r *flat) take(n int) (*array.Array, error) {
 	if r.arr == nil && r.u != nil && r.u.part && !r.whole {
 		// The scan reads a part of the segment: its rows are decoded without the others.
-		r.idx = r.idx[:0]
-		for i := range n {
-			r.idx = append(r.idx, r.pos+i)
-		}
-		if a, ok, err := r.decodeRows(n); err != nil || ok {
+		if a, ok, err := r.decodeRows(n, nil, true); err != nil || ok {
 			return a, err
 		}
 	}
@@ -183,17 +178,13 @@ func (r *flat) takeSel(n int, sel []int) (*array.Array, bool, error) {
 	if r.arr != nil || r.u == nil || r.whole {
 		return nil, false, nil
 	}
-	r.idx = r.idx[:0]
-	for _, i := range sel {
-		r.idx = append(r.idx, r.pos+i)
-	}
-	return r.decodeRows(n)
+	return r.decodeRows(n, sel, false)
 }
 
-// decodeRows decodes the rows r.idx of the segment, some of its next n rows, and moves past
-// the n rows. It is not ok, and nothing moves, when the segment is decoded already, or when
-// one of its encodings decodes every row or none.
-func (r *flat) decodeRows(n int) (*array.Array, bool, error) {
+// decodeRows decodes the rows sel of the next n rows of the segment, every one of them when
+// all is set, and moves past the n rows. It is not ok, and nothing moves, when the segment is
+// decoded already, or when one of its encodings decodes every row or none.
+func (r *flat) decodeRows(n int, sel []int, all bool) (*array.Array, bool, error) {
 	seg, err := r.u.ld.segment(r.u)
 	if err != nil || seg == nil {
 		r.whole = true // decoded ahead: it is read as the other segments are
@@ -207,7 +198,21 @@ func (r *flat) decodeRows(n int) (*array.Array, bool, error) {
 		r.sel = r.opt.Pool.NewArena()
 	}
 	r.sel.Release() // the rows of the batch before
-	a, ok, err := r.u.open.Decode(r.t, r.rows, r.idx, r.sel)
+	// The rows in the segment, in the memory of the batch: none is made for a segment that
+	// is decoded already.
+	var idx []int
+	if all {
+		idx = r.sel.Ints(n, false)
+		for i := range idx {
+			idx[i] = r.pos + i
+		}
+	} else {
+		idx = r.sel.Ints(len(sel), false)
+		for k, i := range sel {
+			idx[k] = r.pos + i
+		}
+	}
+	a, ok, err := r.u.open.Decode(r.t, r.rows, idx, r.sel)
 	if err != nil {
 		return nil, false, r.decodeErr(err)
 	}
