@@ -426,6 +426,15 @@ whose `classify` hashed every one-byte value with `maphash.Bytes` and compared i
 | `clickbench_hits/write_default` | 100-112 ms | 95-96 ms | not run |
 | `gen16/write_default`, `write_compact` | 966-1004, 1127-1150 ms | ±5 % | ±5 %: no direction |
 
+**The rows of a part of a segment (2026-11-28).** The profile of `gen16/scan_range` had 11 %
+in `(*flat).take`: the list of the rows of a batch, `append`ed one by one to a slice of the
+reader (64 KiB for each segment the range reaches), before knowing whether the segment was
+decoded ahead, in which case the list is thrown away. `decodeRows` makes it now, after that
+test, in the arena of the batch: one loop for `take` and `takeSel` instead of two, a field
+less. `scan_range`: **−60 to −71 % of `B/op`** (4.8 → 1.9 MiB), −8 % of allocations; the
+times of that session (load 12) only show `scan_range/mapped` −24.5 % (p=0.003), the CI
+bench of the pull request is the judge.
+
 ### Leads it opened, not yet tried, by expected value
 
 1. **What the reference stopped doing on the dbbat archive.** 300 → 39 ms between two
