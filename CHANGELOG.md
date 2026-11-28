@@ -3,17 +3,17 @@
 ## [0.2.1](https://github.com/fclairamb/vortex-go/compare/v0.2.0...v0.2.1) (2026-11-28)
 
 
-### Bug Fixes
-
-* **ci:** stop the release loop on bench/go.mod ([#88](https://github.com/fclairamb/vortex-go/issues/88)) ([cfd1434](https://github.com/fclairamb/vortex-go/commit/cfd14346cbede81eaa6736d9aee6817e26db1d41))
-
-
 ### Performance Improvements
 
-* **open:** the layout tree is read in blocks, 96 % fewer allocations ([#90](https://github.com/fclairamb/vortex-go/issues/90)) ([be3b09d](https://github.com/fclairamb/vortex-go/commit/be3b09d975ddbdc7cea8ef8f4051fda7f0b278ea))
-* **scan:** OnPair reads one word for a token, its offset and its length ([#91](https://github.com/fclairamb/vortex-go/issues/91)) ([f76cb45](https://github.com/fclairamb/vortex-go/commit/f76cb451ca30a058413500a3456ae6303993a03f))
+* **open:** opening a file reads the layout tree in blocks, with 96 % fewer allocations ([#90](https://github.com/fclairamb/vortex-go/issues/90)) ([be3b09d](https://github.com/fclairamb/vortex-go/commit/be3b09d975ddbdc7cea8ef8f4051fda7f0b278ea))
+* **scan:** OnPair strings decode faster: one word read per token gives its offset and its length ([#91](https://github.com/fclairamb/vortex-go/issues/91)) ([f76cb45](https://github.com/fclairamb/vortex-go/commit/f76cb451ca30a058413500a3456ae6303993a03f))
 * **scan:** the rows of a part of a segment are listed once, in the memory of the batch ([#92](https://github.com/fclairamb/vortex-go/issues/92)) ([35b1b59](https://github.com/fclairamb/vortex-go/commit/35b1b5983346823d63f93a2e1c2290b114581f12))
-* **writer:** the statistics and the histogram of bytes count them four at a time ([#93](https://github.com/fclairamb/vortex-go/issues/93)) ([3fcb10c](https://github.com/fclairamb/vortex-go/commit/3fcb10cc1ec33ed34f9a6abb70191dc9c9cffcad))
+* **writer:** the statistics and the histogram of byte columns count four bytes at a time ([#93](https://github.com/fclairamb/vortex-go/issues/93)) ([3fcb10c](https://github.com/fclairamb/vortex-go/commit/3fcb10cc1ec33ed34f9a6abb70191dc9c9cffcad))
+
+
+### Bug Fixes
+
+* **ci:** the benchmark module now references v0.2.0, and its `go.mod` no longer triggers a release loop ([#86](https://github.com/fclairamb/vortex-go/issues/86), [#88](https://github.com/fclairamb/vortex-go/issues/88)) ([01e5296](https://github.com/fclairamb/vortex-go/commit/01e5296), [cfd1434](https://github.com/fclairamb/vortex-go/commit/cfd14346cbede81eaa6736d9aee6817e26db1d41))
 
 ## [0.2.0](https://github.com/fclairamb/vortex-go/compare/v0.1.3...v0.2.0) (2026-11-26)
 
