@@ -64,14 +64,14 @@ Writer, done when:
 - The compressor picks encodings per chunk, like the reference one, and our files are at
   most 10% larger than the reference writer's on TPC-H and ClickBench.
 
-Measured on 0.95.0 (`testdata/size-ratios.json`, our size over the reference's, see
+Measured on 0.96.0 (`testdata/size-ratios.json`, our size over the reference's, see
 docs/testing.md section 4):
 
 | Data | Default | Compact |
 |---|---|---|
-| TPC-H `lineitem` | 0.993 | 1.001 |
-| TPC-H `orders` | 0.991 | 0.989 |
-| ClickBench `hits_5k` | 0.976 | 0.881 |
+| TPC-H `lineitem` | 0.995 | 1.003 |
+| TPC-H `orders` | 0.995 | 0.994 |
+| ClickBench `hits_5k` | 0.998 | 0.900 |
 
 `vortex.onpair` is written next to FSST: the compressor keeps the smaller of the two on the
 sample of each chunk, as the reference does. The reference file of `hits_5k` holds OnPair
