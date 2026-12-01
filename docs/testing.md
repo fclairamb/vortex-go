@@ -168,7 +168,14 @@ integers), `patched` (patches applied on top of an inner array) and `decimal_byt
 ## 3. Reader validity
 
 - **Against the reference.** For every file and every column, our canonical hash equals
-  the oracle's. Checked for a scan of all columns and for each column alone.
+  the oracle's. Checked for a scan of all columns and for each column alone. The same pass
+  (`checkFixture`, in `go test` and in `make compat`) compares the schema, since the hash
+  leaves out the unit and time zone of a timestamp and the scale of a decimal. It also checks
+  that our reader met every encoding the reference met in that file, so a decoder cannot be
+  bypassed. The oracle lists the encodings of the reference's array after the scan: a `.v2`
+  id there is the array built from the id without `.v2` in the file, struct, chunked and dict
+  arrays can come from layouts of the same name, and ids outside the edition
+  (`vortex.shared`, `vortex.widen`) are never written.
 - **Scan semantics.** Random queries (filter, row range, limit, column subset) on the
   corpus. The result must equal a plain Go loop over the fully decoded data. The seed is
   printed on failure.
