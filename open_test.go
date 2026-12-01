@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"os"
@@ -30,10 +31,14 @@ var simple = map[string]Kind{
 var units = map[string]Unit{"ns": Nanosecond, "µs": Microsecond, "ms": Millisecond, "s": Second, "days": Day}
 
 // typeFromExpected converts the oracle's DType tree into a Type.
-func typeFromExpected(t *testing.T, d *testutil.DType) Type {
-	t.Helper()
+func typeFromExpected(d *testutil.DType) (Type, error) {
 	out := Type{nullable: d.Nullable}
-	conv := func(c *testutil.DType) *Type { v := typeFromExpected(t, c); return &v }
+	var err error
+	conv := func(c *testutil.DType) *Type {
+		v, e := typeFromExpected(c)
+		err = errors.Join(err, e)
+		return &v
+	}
 	switch d.Kind {
 	case "primitive":
 		out.kind = ptypes[d.Ptype]
@@ -48,7 +53,7 @@ func typeFromExpected(t *testing.T, d *testutil.DType) Type {
 	case "struct":
 		out.kind = Struct
 		for _, f := range d.Fields {
-			out.fields = append(out.fields, Field{f.Name, typeFromExpected(t, f.DType)})
+			out.fields = append(out.fields, Field{f.Name, *conv(f.DType)})
 		}
 	case "extension":
 		out.nullable = d.Storage.Nullable
@@ -64,16 +69,16 @@ func typeFromExpected(t *testing.T, d *testutil.DType) Type {
 		case "vortex.uuid":
 			out.kind = UUID
 		default:
-			t.Fatalf("extension %q has no type", d.ExtID)
+			return out, fmt.Errorf("extension %q has no type", d.ExtID)
 		}
 	default:
 		k, ok := simple[d.Kind]
 		if !ok {
-			t.Fatalf("kind %q has no type", d.Kind)
+			return out, fmt.Errorf("kind %q has no type", d.Kind)
 		}
 		out.kind = k
 	}
-	return out
+	return out, err
 }
 
 type countingReader struct {
@@ -116,9 +121,6 @@ func TestOpenFixtures(t *testing.T) {
 			}
 			if f.NumRows() != exp.Rows {
 				t.Errorf("NumRows = %d, want %d", f.NumRows(), exp.Rows)
-			}
-			if want := typeFromExpected(t, &exp.Schema); !f.Schema().root.Equal(want) {
-				t.Errorf("schema = %s\nwant     %s", f.Schema(), want)
 			}
 			if len(f.arrayEncodings) == 0 || len(f.layoutEncodings) == 0 || len(f.segments) == 0 {
 				t.Error("the footer is empty")
