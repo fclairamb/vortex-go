@@ -139,3 +139,26 @@ func TestDecodeDamage(t *testing.T) {
 		}
 	}
 }
+
+func TestRootEncoding(t *testing.T) {
+	tail := func(seg []byte) []byte { return seg[len(seg)-TailLen(seg[len(seg)-4:]):] }
+	seg := segment(node(ePrim, nil, []uint16{0}), buf{data: le32(1, 2)})
+	if got, err := RootEncoding(tail(seg), specs); err != nil || got != specs[ePrim] {
+		t.Fatalf("RootEncoding = %q, %v, want %q", got, err, specs[ePrim])
+	}
+	noRoot := append(fbtest.Build(fbtest.Tab{}), 0, 0, 0, 0)
+	noRoot[len(noRoot)-4] = byte(len(noRoot) - 4)
+	for name, c := range map[string]struct {
+		tail []byte
+		want string
+	}{
+		"too short":    {[]byte{1, 2}, "no flatbuffer length"},
+		"garbage":      {append([]byte("not a flatbuffer"), 16, 0, 0, 0), "flatbuf:"},
+		"no root":      {noRoot, "no root node"},
+		"out of range": {tail(segment(node(42, nil, nil))), "the footer has 36 array specs"},
+	} {
+		if _, err := RootEncoding(c.tail, specs); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: err = %v, want %q", name, err, c.want)
+		}
+	}
+}

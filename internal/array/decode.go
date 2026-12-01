@@ -168,14 +168,20 @@ func open(seg []byte, specs []string, opt Options) (*context, nodeRef, error) {
 	if err != nil {
 		return nil, root, err
 	}
-	root, ok, err := msg.Root()
+	root, err = rootOf(msg)
 	if err != nil {
 		return nil, root, err
 	}
-	if !ok {
-		return nil, root, errors.New("array has no root node")
-	}
 	return &context{opt: opt, specs: specs, bufs: bufs, table: decoders()}, root, nil
+}
+
+// rootOf is the root node of the tree of an array.
+func rootOf(msg fbs.Array) (nodeRef, error) {
+	root, ok, err := msg.Root()
+	if err == nil && !ok {
+		err = errors.New("array has no root node")
+	}
+	return root, err
 }
 
 // buffers cuts the data buffers out of body, each one after its padding.
@@ -362,4 +368,27 @@ func (n *Node) optionalValidity(rows int) (*Bitmap, error) {
 		return n.Validity(0, rows)
 	}
 	return nil, fmt.Errorf("expected 0 or 1 child, got %d", n.NumChildren())
+}
+
+// TailLen is the number of bytes that end a segment and hold the flatbuffer of its tree, the
+// length included, given the last four bytes of the segment. A segment too short to say
+// returns 4 + the length it claims; the caller checks it against the size of the segment.
+func TailLen(last4 []byte) int { return 4 + int(binary.LittleEndian.Uint32(last4)) }
+
+// RootEncoding is the identifier of the encoding of the root of the array of a segment, read
+// from the tail of the segment (see TailLen) without touching its buffers. specs are the
+// array specs of the footer.
+func RootEncoding(tail []byte, specs []string) (string, error) {
+	if len(tail) < 4 {
+		return "", fmt.Errorf("segment tail of %d bytes has no flatbuffer length", len(tail))
+	}
+	msg, err := fbs.ReadArray(tail[:len(tail)-4], maxDepth)
+	if err != nil {
+		return "", err
+	}
+	root, err := rootOf(msg)
+	if err != nil {
+		return "", err
+	}
+	return (&context{specs: specs}).spec(root)
 }

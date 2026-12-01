@@ -26,8 +26,25 @@ type Query struct {
 	// Filter is exact: a row is returned when it is true, and the caller never has to filter
 	// again. The statistics of the file are used to skip what it rules out.
 	Filter Expr
+	// Stats, when not nil, is set by the scan to what it did: it is reset when the scan starts
+	// and complete when the scan ends. It is not safe to read it while the scan runs.
+	Stats *ScanStats
 	// Rows limits the scan to a range of rows.
 	Rows Range
+}
+
+// ScanStats tells what a scan read and what it skipped.
+type ScanStats struct {
+	// Chunks is the number of flat segments of the columns the scan reads, in its rows.
+	Chunks int
+	// ChunksSkipped is the number of those that the filter ruled out by the zone maps: they
+	// are not read.
+	ChunksSkipped int
+	// RowsRead is the number of rows that were decoded to be filtered or returned. The rows
+	// of a zone the filter rules out are not counted.
+	RowsRead int64
+	// RowsKept is the number of rows returned.
+	RowsKept int64
 }
 
 // scanOptions are the knobs of a scan that tests change.
@@ -184,9 +201,24 @@ type scanPlan struct {
 	filter     *node
 	pool       *array.Pool // the buffers of the arrays of the scan
 	mem        *scanMem    // the memory of the scan, which holds pool
+	stats      *ScanStats  // nil when the caller does not want them
 	src        source
 	lo, hi     int64
 	wantFilter bool
+}
+
+// count adds to the statistics of the scan, when it has some: the n rows that were read, or,
+// when kept is set, the n rows that the filter was applied to, sel being the ones it keeps.
+func (p *scanPlan) count(n int, kept bool, sel []int) {
+	switch {
+	case p.stats == nil:
+	case !kept:
+		p.stats.RowsRead += int64(n)
+	case p.wantFilter:
+		p.stats.RowsKept += int64(len(sel))
+	default:
+		p.stats.RowsKept += int64(n)
+	}
 }
 
 // projection lists the top-level fields a scan returns, in order.
@@ -223,7 +255,10 @@ func clamp(r Range, rows int64) (lo, hi int64, err error) {
 // plan checks the query against the schema and opens the readers it needs.
 func (f *File) plan(o *scanOptions) (*scanPlan, error) {
 	var err error
-	p := &scanPlan{wantFilter: o.q.Filter.n != nil}
+	p := &scanPlan{wantFilter: o.q.Filter.n != nil, stats: o.q.Stats}
+	if p.stats != nil {
+		*p.stats = ScanStats{}
+	}
 	if p.out, err = f.projection(o.columns); err != nil {
 		return nil, err
 	}
@@ -383,6 +418,7 @@ func (s *scanner) step(pos int64) (*Batch, int, error) {
 	if err := p.src.begin(n); err != nil {
 		return nil, n, err
 	}
+	p.count(n, false, nil)
 	if err := p.src.read(p.early, s.arrs); err != nil {
 		return nil, n, err
 	}
@@ -402,6 +438,7 @@ func (s *scanner) step(pos int64) (*Batch, int, error) {
 			return nil, n, nil
 		}
 	}
+	p.count(n, true, s.sel)
 	// A filter that keeps few rows: the other columns decode these rows only, when they can.
 	sparse := p.wantFilter && len(s.sel)*sparseRatio <= n
 	clear(s.picks)

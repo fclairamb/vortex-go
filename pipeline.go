@@ -219,9 +219,15 @@ func newLoader(ctx context.Context, f *File, p *scanPlan, workers int) *loader {
 	}
 	slices.SortStableFunc(all, func(a, b *unit) int { return a.start - b.start })
 	width := 0
+	if p.stats != nil {
+		p.stats.Chunks = len(all)
+	}
 	for _, u := range all {
 		if p.wantFilter && !p.filter.canMatch(int64(u.start), int64(u.start+u.fl.end-u.fl.pos)) {
 			u.fl.u = nil
+			if p.stats != nil {
+				p.stats.ChunksSkipped++
+			}
 			continue
 		}
 		if u.start == all[0].start {
