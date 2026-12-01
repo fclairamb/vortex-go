@@ -882,6 +882,9 @@ func perBatch(t *testing.T, f *File, q Query, cols ...string) float64 {
 // without a filter: the readers, the batch and the rows a filter keeps reuse their memory.
 // What is left is per segment (its read and its decoding) and per scan.
 func TestScanAllocationsPerBatch(t *testing.T) {
+	if raceEnabled {
+		t.Skip("allocation counts are unreliable under the race detector")
+	}
 	f, err := open(extraFixture(t, "default_ints.vortex"))
 	if err != nil {
 		t.Fatal(err)
