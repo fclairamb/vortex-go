@@ -6,3 +6,4 @@ coverage.txt
 /tools/bench-rust/target/
 /_site/
 /tools/variantjson/target/
+/cmd/govtx/govtx
