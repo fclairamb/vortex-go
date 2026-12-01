@@ -6,9 +6,11 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/fclairamb/vortex-go/internal/array"
+	"github.com/fclairamb/vortex-go/internal/edition"
 	"github.com/fclairamb/vortex-go/internal/testutil"
 )
 
@@ -145,8 +147,9 @@ func addPath(accs map[string]*acc, path string, c *Column, n int, parentNull fun
 	}
 }
 
-// checkFixture scans the fixture and compares it with the oracle, with batches of batchRows.
-// It records in hit the pending entries it used.
+// checkFixture scans the fixture and compares it with the oracle, with batches of batchRows:
+// the schema, the rows of each column, and the array encodings the reference met. It records
+// in hit the pending entries it used.
 func checkFixture(path string, batchRows int, hit map[string]bool) error {
 	exp, err := testutil.LoadExpected(path + ".expected.json")
 	if err != nil {
@@ -157,6 +160,23 @@ func checkFixture(path string, batchRows int, hit map[string]bool) error {
 		return err
 	}
 	defer f.Close()
+	want, err := typeFromExpected(&exp.Schema)
+	if err != nil {
+		return err
+	}
+	if !f.Schema().root.Equal(want) {
+		return fmt.Errorf("schema %s, want %s", f.Schema(), want)
+	}
+	var mu sync.Mutex
+	met := map[string]bool{}
+	edition.Observe(func(kind, id string) {
+		if kind == edition.KindArray || kind == edition.KindLayout {
+			mu.Lock()
+			met[id] = true
+			mu.Unlock()
+		}
+	})
+	defer edition.Observe(nil)
 	name := fixtureName(path)
 	opt := scanOptions{batchRows: batchRows, array: array.Options{
 		Tolerate: func(col string, err error) bool {
@@ -190,7 +210,39 @@ func checkFixture(path string, batchRows int, hit map[string]bool) error {
 			addPath(accs, fld.Name, b.Col(k), b.Len(), func(int) bool { return false })
 		}
 	}
-	return compare(exp, accs, rows)
+	if err := compare(exp, accs, rows); err != nil {
+		return err
+	}
+	if ids := unmet(exp, met); len(ids) > 0 {
+		return fmt.Errorf("encodings %v: the reference met them, our reader did not", ids)
+	}
+	return nil
+}
+
+// unmet lists the encodings of the oracle that our reader did not meet, as an array or a
+// layout. The oracle reads them from the reference's array after the scan, so:
+//   - "x.v2" is the in-memory array the reference builds from "x" or "x.v2" in the file
+//     (fastlanes.bitpacked, fastlanes.for, vortex.decimal_byte_parts);
+//   - struct, chunked and dict arrays may come from layouts of the same name;
+//   - an identifier outside the edition (vortex.shared, vortex.widen) is never written;
+//   - primitive and constant are what a reader may build while it decodes: the reference
+//     readers of 0.64 to 0.88 list vortex.primitive for tpch_orders.compact, those of 0.87
+//     and 0.88 vortex.constant for `for`, and neither file holds such a node;
+//   - a file without rows has nothing to decode.
+func unmet(exp *testutil.Expected, met map[string]bool) []string {
+	if exp.Rows == 0 {
+		return nil
+	}
+	var ids []string
+	for _, id := range exp.Encodings {
+		base := strings.TrimSuffix(id, ".v2")
+		written := edition.Has(edition.KindArray, base) || edition.Has(edition.KindLayout, base)
+		decoded := base == "vortex.primitive" || base == "vortex.constant"
+		if written && !decoded && !met[id] && !met[base] {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 func compare(exp *testutil.Expected, accs map[string]*acc, rows int64) error {
@@ -260,7 +312,7 @@ func TestPendingNamesExist(t *testing.T) {
 }
 
 func TestHarnessCatchesWrongValues(t *testing.T) {
-	exp, err := testutil.LoadExpected("testdata/fixtures/0.95.0/primitives.vortex.expected.json")
+	exp, err := testutil.LoadExpected("testdata/fixtures/0.96.0/primitives.vortex.expected.json")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -282,5 +334,12 @@ func TestHarnessCatchesWrongValues(t *testing.T) {
 	}
 	if err := compare(exp, accs, 1); err == nil || !strings.Contains(err.Error(), "rows") {
 		t.Fatalf("a row count off must be caught: %v", err)
+	}
+	exp.Encodings = []string{"fastlanes.bitpacked.v2", "vortex.dict", "vortex.primitive", "vortex.shared"}
+	if ids := unmet(exp, map[string]bool{"vortex.dict": true}); !slices.Equal(ids, []string{"fastlanes.bitpacked.v2"}) {
+		t.Fatalf("a decoder the reference used and we did not must be caught: %v", ids)
+	}
+	if ids := unmet(exp, map[string]bool{"fastlanes.bitpacked": true, "vortex.dict": true}); len(ids) > 0 {
+		t.Fatalf("fastlanes.bitpacked in the file is fastlanes.bitpacked.v2 in memory: %v", ids)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"slices"
 
 	"github.com/fclairamb/vortex-go/internal/array"
+	"github.com/fclairamb/vortex-go/internal/edition"
 )
 
 // maxBatchRows is the most rows of a batch.
@@ -315,6 +316,7 @@ var nodeRowsBase = 1 << 20
 func (f *File) openSource(p *scanPlan, opt array.Options, need []bool) (err error) {
 	t, lo, hi := arrayType(f.schema.root), int(p.lo), int(p.hi)
 	if f.layoutEncodings[f.layout.encoding] == layoutStruct {
+		edition.Met(edition.KindLayout, layoutStruct)
 		p.src.valid, p.src.fields, err = f.structParts(f.layout, t, opt, "", lo, hi, need)
 	} else {
 		p.src.whole, err = f.newReader(f.layout, t, opt, "", lo, hi)
