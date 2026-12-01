@@ -153,7 +153,9 @@ integers), `patched` (patches applied on top of an inner array) and `decimal_byt
   them into `.cache/fixtures/<version>/` (`scripts/fixtures.sh --all`), writes the expected
   values with the `vortex-data` of that release (`scripts/oracle-all.sh`, the pinned one when
   it cannot be installed, noted in `ORACLE`), then runs `compat_test.go` (build tag `compat`).
-  The nightly job runs it. A file that fails is copied, the smallest one, into
+  It reads the list of releases from `versions.json` and the list of files from each
+  `manifest.json`, so a release or a file missing from `.cache/` fails instead of being
+  skipped. The nightly job runs it. A file that fails is copied, the smallest one, into
   `testdata/fixtures/compat/<version>/`.
 - **Writer.** The same table says which encodings the writer emits.
 - **The matrix.** `go generate` writes the support matrix of the README from the table.
@@ -174,8 +176,10 @@ integers), `patched` (patches applied on top of an inner array) and `decimal_byt
   that our reader met every encoding the reference met in that file, so a decoder cannot be
   bypassed. The oracle lists the encodings of the reference's array after the scan: a `.v2`
   id there is the array built from the id without `.v2` in the file, struct, chunked and dict
-  arrays can come from layouts of the same name, and ids outside the edition
-  (`vortex.shared`, `vortex.widen`) are never written.
+  arrays can come from layouts of the same name, ids outside the edition
+  (`vortex.shared`, `vortex.widen`) are never written, and primitive and constant arrays
+  are what a reader may build while it decodes (the reference readers of 0.64 to 0.88 list
+  them for files that hold no such node).
 - **Scan semantics.** Random queries (filter, row range, limit, column subset) on the
   corpus. The result must equal a plain Go loop over the fully decoded data. The seed is
   printed on failure.

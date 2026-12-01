@@ -225,6 +225,9 @@ func checkFixture(path string, batchRows int, hit map[string]bool) error {
 //     (fastlanes.bitpacked, fastlanes.for, vortex.decimal_byte_parts);
 //   - struct, chunked and dict arrays may come from layouts of the same name;
 //   - an identifier outside the edition (vortex.shared, vortex.widen) is never written;
+//   - primitive and constant are what a reader may build while it decodes: the reference
+//     readers of 0.64 to 0.88 list vortex.primitive for tpch_orders.compact, those of 0.87
+//     and 0.88 vortex.constant for `for`, and neither file holds such a node;
 //   - a file without rows has nothing to decode.
 func unmet(exp *testutil.Expected, met map[string]bool) []string {
 	if exp.Rows == 0 {
@@ -234,7 +237,8 @@ func unmet(exp *testutil.Expected, met map[string]bool) []string {
 	for _, id := range exp.Encodings {
 		base := strings.TrimSuffix(id, ".v2")
 		written := edition.Has(edition.KindArray, base) || edition.Has(edition.KindLayout, base)
-		if written && !met[id] && !met[base] {
+		decoded := base == "vortex.primitive" || base == "vortex.constant"
+		if written && !decoded && !met[id] && !met[base] {
 			ids = append(ids, id)
 		}
 	}
@@ -331,7 +335,7 @@ func TestHarnessCatchesWrongValues(t *testing.T) {
 	if err := compare(exp, accs, 1); err == nil || !strings.Contains(err.Error(), "rows") {
 		t.Fatalf("a row count off must be caught: %v", err)
 	}
-	exp.Encodings = []string{"fastlanes.bitpacked.v2", "vortex.dict", "vortex.shared"}
+	exp.Encodings = []string{"fastlanes.bitpacked.v2", "vortex.dict", "vortex.primitive", "vortex.shared"}
 	if ids := unmet(exp, map[string]bool{"vortex.dict": true}); !slices.Equal(ids, []string{"fastlanes.bitpacked.v2"}) {
 		t.Fatalf("a decoder the reference used and we did not must be caught: %v", ids)
 	}
