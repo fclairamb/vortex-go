@@ -20,7 +20,7 @@
   ],
   "packages": {
     ".": {
-      "exclude-paths": ["bench"]
+      "exclude-paths": ["bench", "cmd/govtx"]
     }
   }
 }

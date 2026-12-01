@@ -22,6 +22,9 @@ Read these before working here:
 - **The Rust implementation is the judge.** Expected values come from the reference reader
   (the oracle), never from our own code. Never edit an expected value by hand.
 - **`go test ./...` is offline.** No network, no Python, no Rust.
+- **`cmd/govtx` and `bench/` are modules of their own** (parquet-go lives there, never in the
+  root module). `cmd/govtx/go.work` makes `govtx` build against this checkout. Test it with
+  `go -C cmd/govtx test ./...`, lint it with `cd cmd/govtx && ~/go/bin/golangci-lint run ./...`.
 - **No assembly**, and `unsafe` only in the one internal package meant for it.
 - **Every API change updates `api.txt`** and, when it changes the design, `docs/interface.md`.
 

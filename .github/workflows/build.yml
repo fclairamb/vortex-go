@@ -47,6 +47,22 @@ jobs:
           go -C bench mod tidy -diff
           go -C bench vet ./...
 
+      # cmd/govtx is a module of its own too, which has parquet-go: the root module never does.
+      # Its go.work (in cmd/govtx) makes it build against this checkout and not against the
+      # release its go.mod names, which has not got Layout and Query.Stats yet.
+      - name: cmd/govtx builds, is linted and passes
+        if: matrix.lint
+        run: |
+          go -C cmd/govtx mod tidy -diff
+          go -C cmd/govtx vet ./...
+          go -C cmd/govtx test ./...
+
+      - name: Lint cmd/govtx
+        if: matrix.lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          working-directory: cmd/govtx
+
       # No cgo, standard library only, 100% coverage, race detector.
       - name: Gates
         run: make check
