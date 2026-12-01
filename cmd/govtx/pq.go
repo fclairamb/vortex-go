@@ -1,18 +1,25 @@
 package main
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
 	"math"
 	"os"
+	"runtime"
 	"slices"
+	"sync"
 
 	"github.com/parquet-go/parquet-go"
 	"github.com/parquet-go/parquet-go/format"
 
 	vortex "github.com/fclairamb/vortex-go"
 )
+
+// pqReadBuffer is the read buffer of parquet-go: its default of 4 KiB makes a read call for each
+// 4 KiB of a page, which is the cost of a network disk and not of a local one.
+const pqReadBuffer = 1 << 20
 
 // pqFile is an open Parquet file.
 type pqFile struct {
@@ -35,7 +42,7 @@ func openParquet(path string) (*pqFile, error) {
 		return nil, err
 	}
 	cr := &countingReader{r: fh}
-	f, err := parquet.OpenFile(cr, st.Size(), parquet.SkipBloomFilters(true))
+	f, err := parquet.OpenFile(cr, st.Size(), parquet.SkipBloomFilters(true), parquet.ReadBufferSize(pqReadBuffer))
 	if err != nil {
 		_ = fh.Close()
 		return nil, fmt.Errorf("%s: not a Parquet file: %w", path, err)
@@ -356,41 +363,93 @@ func pagesIn(chunk parquet.ColumnChunk, n int64, spans []span) (total, skipped i
 	return total, skipped
 }
 
-// pqBlock is the most rows read from the columns at once.
-const pqBlock = 8192
+// The most rows read from the columns at once: a scan that reads the columns of a group in
+// parallel takes more, so that the goroutines wait for each other less, and a scan that reads
+// the groups in parallel takes less, for the memory of the blocks.
+const (
+	pqBlockWide   = 65536
+	pqBlockNarrow = 8192
+)
 
-// pqRun is a scan of a Parquet file.
+// pqRun is a scan of a Parquet file, or of some of its row groups.
 type pqRun struct {
 	p     *pqFile
 	st    *scanStats
 	cells []any
-	need  []int             // the columns read: the ones returned, then the ones only the filter needs
-	vals  [][]parquet.Value // the values of the block being read, a slice a column of need
-	spec  scanSpec
+	// retSlot and predSlot are the places in need of the columns returned and of the ones
+	// the predicates read, and match the tests of the predicates on a Parquet value.
+	retSlot, predSlot []int
+	match             []func(parquet.Value) bool
+	need              []int             // the columns read: the ones returned, then the ones only the filter needs
+	vals              [][]parquet.Value // the values of the block being read, a slice a column of need
+	spec              scanSpec
+	block             int
+	parallelColumns   bool
 }
 
 // slot is the place of a column in need.
 func (r *pqRun) slot(col int) int { return slices.Index(r.need, col) }
 
-// scan reads the rows that meet the filter, the columns of spec.ret.
-func (p *pqFile) scan(spec scanSpec, st *scanStats) error {
+func (p *pqFile) newRun(spec scanSpec, st *scanStats, wide bool) *pqRun {
 	r := &pqRun{p: p, spec: spec, st: st, need: slices.Clone(spec.ret), cells: make([]any, len(spec.ret))}
+	r.block, r.parallelColumns = pqBlockNarrow, false
+	if wide {
+		r.block, r.parallelColumns = pqBlockWide, true
+	}
 	for _, c := range spec.w.columns() {
 		if !slices.Contains(r.need, c) {
 			r.need = append(r.need, c)
 		}
 	}
+	for _, c := range spec.ret {
+		r.retSlot = append(r.retSlot, r.slot(c))
+	}
+	for _, pr := range spec.w {
+		r.predSlot = append(r.predSlot, r.slot(pr.col))
+		r.match = append(r.match, pr.valueMatcher(&p.cols[pr.col]))
+	}
 	r.vals = make([][]parquet.Value, len(r.need))
 	for i := range r.vals {
-		r.vals[i] = make([]parquet.Value, pqBlock)
+		r.vals[i] = make([]parquet.Value, r.block)
 	}
-	for g, rg := range p.f.RowGroups() {
-		done, err := r.group(g, rg)
-		if err != nil || done {
-			return err
+	return r
+}
+
+// scan reads the rows that meet the filter, the columns of spec.ret. The row groups are read
+// in order, the columns of a group in parallel, when the rows are handed on or limited: their
+// order matters then. A scan that only touches the rows reads the row groups in parallel.
+func (p *pqFile) scan(spec scanSpec, st *scanStats) error {
+	groups := p.f.RowGroups()
+	if spec.emit != nil || spec.limit > 0 || len(groups) < 2 {
+		r := p.newRun(spec, st, true)
+		for g, rg := range groups {
+			done, err := r.group(g, rg)
+			if err != nil || done {
+				return err
+			}
 		}
+		return nil
 	}
-	return nil
+	var (
+		mu   sync.Mutex
+		wg   sync.WaitGroup
+		errs []error
+		sem  = make(chan struct{}, runtime.GOMAXPROCS(0))
+	)
+	for g, rg := range groups {
+		wg.Go(func() {
+			sem <- struct{}{}
+			defer func() { <-sem }()
+			var local scanStats
+			_, err := p.newRun(spec, &local, false).group(g, rg)
+			mu.Lock()
+			defer mu.Unlock()
+			st.add(&local)
+			errs = append(errs, err)
+		})
+	}
+	wg.Wait()
+	return errors.Join(errs...)
 }
 
 // group reads a row group, and reports whether the limit was reached.
@@ -419,8 +478,8 @@ func (r *pqRun) group(g int, rg parquet.RowGroup) (bool, error) {
 		defer readers[i].close()
 	}
 	for _, s := range spans {
-		for pos := s[0]; pos < s[1]; pos += pqBlock {
-			n := int(min(pqBlock, s[1]-pos))
+		for pos := s[0]; pos < s[1]; pos += int64(r.block) {
+			n := int(min(int64(r.block), s[1]-pos))
 			if err := r.read(readers, pos, n); err != nil {
 				return false, err
 			}
@@ -432,18 +491,30 @@ func (r *pqRun) group(g int, rg parquet.RowGroup) (bool, error) {
 	return false, nil
 }
 
-// read reads the n values from row pos of every column read.
+// read reads the n values from row pos of every column read, the columns in parallel: parquet-go
+// decodes a column on the goroutine that asks, so a scan that does not do this would use one
+// core, where the Vortex scan uses all of them.
 func (r *pqRun) read(readers []*colReader, pos int64, n int) error {
+	errs := make([]error, len(readers))
+	var wg sync.WaitGroup
 	for i, rd := range readers {
-		if err := rd.seek(pos); err != nil {
-			return err
+		do := func() {
+			if errs[i] = rd.seek(pos); errs[i] != nil {
+				return
+			}
+			if err := rd.read(r.vals[i][:n]); err != nil {
+				errs[i] = fmt.Errorf("column %q: %w", r.p.cols[r.need[i]].name, err)
+			}
 		}
-		if err := rd.read(r.vals[i][:n]); err != nil {
-			return fmt.Errorf("column %q: %w", r.p.cols[r.need[i]].name, err)
+		if r.parallelColumns {
+			wg.Go(do)
+		} else {
+			do()
 		}
 	}
+	wg.Wait()
 	r.st.rowsRead += int64(n)
-	return nil
+	return errors.Join(errs...)
 }
 
 // keep filters the n rows read exactly, and hands the rows that meet the filter on. It reports
@@ -458,7 +529,7 @@ func (r *pqRun) keep(n int) (bool, error) {
 			r.st.sink += r.touch(i)
 		} else {
 			for k, c := range r.spec.ret {
-				r.cells[k] = norm(&r.p.cols[c], r.vals[r.slot(c)][i])
+				r.cells[k] = norm(&r.p.cols[c], r.vals[r.retSlot[k]][i])
 			}
 			if err := r.spec.emit(r.cells); err != nil {
 				return false, err
@@ -472,8 +543,8 @@ func (r *pqRun) keep(n int) (bool, error) {
 }
 
 func (r *pqRun) matches(i int) bool {
-	for _, pr := range r.spec.w {
-		if !pr.match(norm(&r.p.cols[pr.col], r.vals[r.slot(pr.col)][i])) {
+	for k, m := range r.match {
+		if !m(r.vals[r.predSlot[k]][i]) {
 			return false
 		}
 	}
@@ -484,8 +555,8 @@ func (r *pqRun) matches(i int) bool {
 // drop.
 func (r *pqRun) touch(i int) uint64 {
 	var sum uint64
-	for _, c := range r.spec.ret {
-		v := r.vals[r.slot(c)][i]
+	for _, slot := range r.retSlot {
+		v := r.vals[slot][i]
 		if v.IsNull() {
 			continue
 		}
@@ -507,4 +578,49 @@ func (r *pqRun) touch(i int) uint64 {
 		}
 	}
 	return sum
+}
+
+// valueMatcher is the test of the predicate on a Parquet value of the column c, which does not
+// allocate: it reads the value as its type and compares it with the literal.
+func (p pred) valueMatcher(c *column) func(parquet.Value) bool {
+	switch lit := p.lit.(type) {
+	case bool:
+		return func(v parquet.Value) bool {
+			return !v.IsNull() && p.holds(cmpOrdered(btoi(v.Boolean()), btoi(lit)))
+		}
+	case int64:
+		return func(v parquet.Value) bool {
+			if v.IsNull() {
+				return false
+			}
+			if v.Kind() == parquet.Int32 {
+				return p.holds(cmpOrdered(int64(v.Int32()), lit))
+			}
+			return p.holds(cmpOrdered(v.Int64(), lit))
+		}
+	case uint64:
+		return func(v parquet.Value) bool {
+			if v.IsNull() {
+				return false
+			}
+			if v.Kind() == parquet.Int32 {
+				return p.holds(cmpOrdered(uint64(uint32(v.Int32())), lit))
+			}
+			return p.holds(cmpOrdered(uint64(v.Int64()), lit))
+		}
+	case float64:
+		return func(v parquet.Value) bool {
+			if v.IsNull() {
+				return false
+			}
+			if v.Kind() == parquet.Float {
+				return p.holds(compareNorm(float64(v.Float()), lit))
+			}
+			return p.holds(compareNorm(v.Double(), lit))
+		}
+	case string:
+		b := []byte(lit)
+		return func(v parquet.Value) bool { return !v.IsNull() && p.holds(bytes.Compare(v.ByteArray(), b)) }
+	}
+	return func(v parquet.Value) bool { return p.match(norm(c, v)) }
 }

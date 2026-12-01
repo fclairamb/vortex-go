@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/csv"
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -149,8 +150,8 @@ func statsOf(t *testing.T, path string, columns []string, where string) scanStat
 func TestScanSkipsWhatTheFilterRulesOut(t *testing.T) {
 	const n = 300000
 	recs := makeRecs(n)
-	for i := range recs { // wide rows, so that a Vortex file has several chunks
-		recs[i].Name = strings.Repeat("x", 60) + recs[i].Name
+	for i := range recs { // wide rows that do not compress, so that a Vortex file has several big chunks
+		recs[i].Name = fmt.Sprintf("%016x%016x", uint64(i)*0x9E3779B97F4A7C15, uint64(i)*0xC2B2AE3D27D4EB4F)
 	}
 	pq, vtx := pair(t, recs, 50000)
 	cols := []string{"id", "name"}

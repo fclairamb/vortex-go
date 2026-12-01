@@ -118,3 +118,15 @@ func measure(src source, spec scanSpec) (scanStats, error) {
 	st.alloc = after.TotalAlloc - before.TotalAlloc
 	return st, err
 }
+
+// add sums the counters of another scan of the same file into st: the ones of the row groups
+// of a parallel scan. The time, the bytes and the memory are measured on the whole.
+func (st *scanStats) add(o *scanStats) {
+	st.rowsRead += o.rowsRead
+	st.rowsKept += o.rowsKept
+	st.groups += o.groups
+	st.groupsSkipped += o.groupsSkipped
+	st.pages += o.pages
+	st.pagesSkipped += o.pagesSkipped
+	st.sink += o.sink
+}
