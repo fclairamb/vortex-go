@@ -159,6 +159,13 @@ make check
 `.vortex-version` pins the upstream release we follow. Renovate opens a PR on each new
 release. See [docs/upstream-update.md](docs/upstream-update.md).
 
+## Other Go implementations
+
+- [LaurieRhodes/vortex-go](https://github.com/LaurieRhodes/vortex-go): reader and writer, CLI
+  tools for inspection and Parquet conversion.
+- [mprammer/vortex-go](https://github.com/mprammer/vortex-go): reader returning Apache Arrow
+  record batches.
+
 ## License
 
 MIT, see [LICENSE](LICENSE).
