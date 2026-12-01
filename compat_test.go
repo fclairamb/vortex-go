@@ -3,6 +3,7 @@
 package vortex
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -17,22 +18,35 @@ import (
 // compat` turns it into testdata/compat-releases.txt and the README line.
 const passedFile = ".cache/compat-passed.txt"
 
-// TestCompat reads every file of every release fetched by `make fixtures` (.cache/fixtures),
-// scans every column and compares each canonical hash with the oracle's. One subtest per
-// release and file.
+// TestCompat reads every file of every release upstream publishes: the releases of
+// .cache/versions.json and the files of each release's manifest.json, both fetched by `make
+// fixtures` into .cache/. A release or a file missing from .cache/ fails, so none is skipped
+// without a word. It scans every column and compares the schema, each canonical hash and the
+// encodings with the oracle's. One subtest per release and file.
 func TestCompat(t *testing.T) {
-	dirs, err := filepath.Glob(".cache/fixtures/*")
-	if err != nil || len(dirs) == 0 {
-		t.Fatal("no .cache/fixtures: run make fixtures")
+	var versions []string
+	if err := readJSON(".cache/versions.json", &versions); err != nil || len(versions) == 0 {
+		t.Fatalf("no release list (%v): run make compat", err)
 	}
-	sort.Slice(dirs, func(i, j int) bool { return versionLess(filepath.Base(dirs[i]), filepath.Base(dirs[j])) })
+	sort.Slice(versions, func(i, j int) bool { return versionLess(versions[i], versions[j]) })
 	var passed []string
 	var files, columns int
-	for _, dir := range dirs {
-		version := filepath.Base(dir)
-		paths := mustGlob(t, dir+"/*.vortex")
+	for _, version := range versions {
+		dir := filepath.Join(".cache", "fixtures", version)
+		var m manifest
+		if err := readJSON(filepath.Join(dir, "manifest.json"), &m); err != nil {
+			t.Errorf("%s: %v", version, err)
+			continue
+		}
+		var paths []string
+		for _, f := range m.Fixtures {
+			paths = append(paths, filepath.Join(dir, f.Name))
+		}
 		ok := len(paths) > 0
 		t.Run(version, func(t *testing.T) {
+			if !ok {
+				t.Error("the manifest lists no file")
+			}
 			for _, path := range paths {
 				t.Run(fixtureName(path), func(t *testing.T) {
 					if err := checkFixture(path, maxBatchRows, map[string]bool{}); err != nil {
@@ -57,6 +71,15 @@ func TestCompat(t *testing.T) {
 	if err := os.WriteFile(passedFile, []byte(strings.Join(passed, "\n")+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+}
+
+// readJSON parses the JSON file at path into v.
+func readJSON(path string, v any) error {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, v)
 }
 
 // versionLess orders x.y.z version strings numerically.
