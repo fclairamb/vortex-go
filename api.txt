@@ -337,6 +337,11 @@ func (f *File) Close() error
     an error that wraps os.ErrClosed. It does nothing for a File made by Open.
     A second call returns nil.
 
+func (f *File) Layout() (*LayoutNode, error)
+    Layout returns a copy of the layout tree of the file. For a flat layout
+    it reads the end of its segment, the description of the array, and not its
+    data: the error is the one of that read.
+
 func (f *File) Metadata(key string) ([]byte, bool, error)
     Metadata returns the value of a key of the metadata of the file, and whether
     the file has it. The value is a new slice, the caller's to keep. A value is
@@ -403,6 +408,28 @@ const (
 func (k Kind) String() string
     String returns the name of the kind, like "i32" or "fixed_size_list".
 
+type LayoutNode struct {
+	// ID is the identifier of the layout: "vortex.struct", "vortex.chunked", "vortex.flat",
+	// "vortex.zoned", "vortex.dict"...
+	ID string
+	// Name is what the node is for its parent: the field of a struct layout, "data" or
+	// "zones" for a zoned layout, "values" or "codes" for a dictionary, "validity" for the
+	// validity of a nullable struct. It is empty for the root and the chunks of a chunked
+	// layout.
+	Name string
+	// Encoding is the identifier of the encoding of the root array of a flat layout
+	// ("vortex.bitpacked", "vortex.fsst"...), and is empty for another one.
+	Encoding string
+	// Children are the nodes below, in the order of the file.
+	Children []*LayoutNode
+	// Rows is the number of rows of the node.
+	Rows int64
+	// Offset and Bytes locate the segment of a flat layout, and are 0 for another one.
+	Offset, Bytes int64
+}
+    LayoutNode describes a node of the layout tree of a file: how its rows are
+    stored. It is a copy, read-only for the caller.
+
 type Number interface {
 	~int8 | ~int16 | ~int32 | ~int64 | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~float32 | ~float64
 }
@@ -412,6 +439,9 @@ type Query struct {
 	// Filter is exact: a row is returned when it is true, and the caller never has to filter
 	// again. The statistics of the file are used to skip what it rules out.
 	Filter Expr
+	// Stats, when not nil, is set by the scan to what it did: it is reset when the scan starts
+	// and complete when the scan ends. It is not safe to read it while the scan runs.
+	Stats *ScanStats
 	// Rows limits the scan to a range of rows.
 	Rows Range
 }
@@ -512,6 +542,20 @@ func (w *RowWriter[T]) Write(rows []T) (int, error)
     Write adds rows to the file. It returns the number of rows it took, which is
     less than len(rows) when it returns an error. An error closes the writer for
     writing, and every later call returns it.
+
+type ScanStats struct {
+	// Chunks is the number of flat segments of the columns the scan reads, in its rows.
+	Chunks int
+	// ChunksSkipped is the number of those that the filter ruled out by the zone maps: they
+	// are not read.
+	ChunksSkipped int
+	// RowsRead is the number of rows that were decoded to be filtered or returned. The rows
+	// of a zone the filter rules out are not counted.
+	RowsRead int64
+	// RowsKept is the number of rows returned.
+	RowsKept int64
+}
+    ScanStats tells what a scan read and what it skipped.
 
 type Schema struct {
 	// Has unexported fields.

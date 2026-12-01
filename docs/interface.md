@@ -158,6 +158,27 @@ var ErrNotVortex, ErrUnsupportedVersion, ErrCorrupt error // test with errors.Is
   reaches further back. A file larger than 64 KiB costs one more read for its first four
   bytes, so a typical open is two reads.
 
+## Inspecting and measuring
+
+```go
+func (f *File) Layout() (*LayoutNode, error)
+type LayoutNode struct {
+	ID, Name       string        // "vortex.flat"; the field, "data", "zones"... the node is for its parent
+	Rows           int64
+	Children       []*LayoutNode
+	Offset, Bytes  int64         // the segment of a flat layout
+	Encoding       string        // the encoding of the root array of a flat layout
+}
+type Query struct{ /* ... */ Stats *ScanStats }
+type ScanStats struct{ Chunks, ChunksSkipped int; RowsRead, RowsKept int64 }
+```
+
+- **`Layout` is a copy.** For each flat layout it reads the end of the segment (the
+  description of the array), never its data: `govtx info` is built on it.
+- **`Stats` is filled by the scan** when it is not nil, and reset when the scan starts.
+  `ChunksSkipped` counts the flat segments that the zone maps rule out; bytes read are the
+  caller's to count, by wrapping the `io.ReaderAt` it gives to `Open`.
+
 ## Types
 
 The target edition has 12 logical types. `Union` exists upstream but is in no edition, so
