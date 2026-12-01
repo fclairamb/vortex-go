@@ -11,6 +11,52 @@ A pure Go reader and writer for the [Vortex](https://vortex.dev) columnar file f
 
 The site, with how to use it and how it compares with the Rust implementation: <https://fclairamb.github.io/vortex-go/>.
 
+## Vortex or Parquet, measured
+
+`govtx compare` runs the same scan on a Parquet file and on a Vortex file of the same rows. Median of 5 runs on
+10 million rows, 16 columns (the file of `make bench-parquet`), the files in the page cache, an Apple M2 Pro
+with 10 cores. The Parquet file is made by `govtx convert` (zstd, row groups of 1,048,576 rows, page indexes),
+read by parquet-go v0.33.0 with the same care as the Vortex file: only the columns asked for, the row groups
+skipped by their statistics, the pages by their column index, the row groups read in parallel.
+
+| | Parquet | Vortex | Vortex / Parquet |
+|---|---|---|---|
+| File size | 519.2 MiB | 505.7 MiB | 0.97x |
+| Full scan, 16 columns | 651 ms, 519.0 MiB read | 221 ms, 568.4 MiB read | 0.34x |
+| 3 columns out of 16 (`id,price,city`) | 146 ms, 60.6 MiB read | 41 ms, 29.4 MiB read | 0.28x |
+| Filter keeping 1% (`user < 1000`, 3 columns) | 109 ms, 86.6 MiB read | 118 ms, 45.7 MiB read | 1.09x |
+| Filter on the sorted key (`id >= 9000000`, 3 columns) | 24.5 ms, 8.8 MiB read | 17.9 ms, 6.3 MiB read | 0.73x |
+
+The filter on `user`, uniform random, rules out no page nor zone: both read every row of the column and filter
+it, and Parquet is as fast as Vortex there. Rebuild it:
+
+```bash
+go install github.com/fclairamb/vortex-go/cmd/govtx@latest
+go test -run '^$' -bench '^BenchmarkOpen$' -benchtime 1x .   # writes .cache/bench/gen16-10000000.vortex
+govtx convert .cache/bench/gen16-10000000.vortex gen16.parquet
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,price,city
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "user < 1000"
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "id >= 9000000"
+```
+
+## Command line
+
+`govtx` looks into Vortex and Parquet files. It is a tool of its own, built on this library, and is not the
+official `vx`. It is a module of its own, [cmd/govtx](cmd/govtx), so that parquet-go is not a dependency of the
+library. The format of a file is its extension, `.vortex` or `.parquet`.
+
+```bash
+go install github.com/fclairamb/vortex-go/cmd/govtx@latest   # or, from a clone: go -C cmd/govtx install .
+```
+
+| Command | What it does |
+|---|---|
+| `govtx info <file.vortex>` (alias `inspect`) | Size, rows, schema, metadata, the layout tree with the rows, bytes and encoding of each segment, and the bytes of each column. |
+| `govtx convert <in> <out>` | `.parquet` to `.vortex`, or `.vortex` to `.parquet` (flat columns only: integers, floats, bool, text, binary, date, timestamp, decimals up to 18 digits). |
+| `govtx scan <file> [--columns a,b] [--where "a > 1 and b = 'x'"] [--format csv\|json] [--limit N] [--stats]` | Prints the rows as CSV or JSON lines. `--where` is `col OP literal` joined by `and`, `OP` in `= != < <= > >=`. `--stats` tells on stderr the bytes read, and the chunks, row groups and pages skipped. |
+| `govtx compare <a.parquet> <b.vortex> [--columns a,b] [--where "..."] [--runs N]` | The same scan on both, alternately, after one that is not timed: size, time, bytes read, memory allocated. |
+
 ## Goals
 
 Ranked. The details and the "done when" lists are in [docs/goals.md](docs/goals.md).
