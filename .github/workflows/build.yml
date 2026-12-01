@@ -74,7 +74,7 @@ jobs:
 
       # The reference reader opens the files our writer makes, with the pinned vortex-data and
       # with the latest release.
-      - uses: astral-sh/setup-uv@v10.4.0
+      - uses: astral-sh/setup-uv@v10.4.1
         if: matrix.lint
 
       # The size gate (TestSizeRatios) reads the TPC-H and ClickBench files of the reference,
