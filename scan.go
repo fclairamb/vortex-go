@@ -425,14 +425,7 @@ func (s *scanner) step(pos int64) (*Batch, int, error) {
 	s.sel = s.sel[:0]
 	if p.wantFilter {
 		p.filter.bind(s.arrs)
-		var fast bool
-		if s.sel, fast = p.filter.selectFast(n, s.sel); !fast {
-			for i := range n {
-				if p.filter.eval(i) == triTrue {
-					s.sel = append(s.sel, i)
-				}
-			}
-		}
+		s.sel = p.filter.selectRows(n, s.sel)
 		if len(s.sel) == 0 {
 			p.src.skipFields(p.late)
 			return nil, n, nil
