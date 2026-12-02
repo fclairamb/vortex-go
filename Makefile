@@ -42,10 +42,11 @@ arrow-nocgo:
 # file is checked too), not the module graph of arrow-go (about 70 modules, most never linked,
 # which go list -m all would report). Importing arrow-go's extensions package would add
 # parquet/variant and its compression modules: this gate is what stops it. Adding a module here
-# is Florent's decision, then this list changes.
+# is Florent's decision, then this list changes. klauspost/cpuid/v2 is zeebo/xxh3's CPU detection,
+# linked on amd64 only (CI), not on arm64: check with GOARCH=amd64 make arrow-deps.
 ARROW_ALLOWED = github.com/fclairamb/vortex-go/arrow github.com/fclairamb/vortex-go github.com/klauspost/compress \
 	github.com/apache/arrow-go/v18 github.com/goccy/go-json github.com/google/flatbuffers \
-	github.com/zeebo/xxh3 golang.org/x/exp golang.org/x/sys
+	github.com/zeebo/xxh3 github.com/klauspost/cpuid/v2 golang.org/x/exp golang.org/x/sys
 arrow-deps:
 	@out="$$(go -C arrow list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v '^$$' | grep -v -x $(foreach m,$(ARROW_ALLOWED),-e $(m)) || true)"; \
 	if [ -n "$$out" ]; then echo "modules not allowed:"; echo "$$out"; exit 1; fi; \
