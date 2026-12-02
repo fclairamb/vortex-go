@@ -147,6 +147,12 @@ Re-run `make arrow-bench` for real (Apple M2 Pro, `-count 6`, benchstat) and rep
 3. **Release twice: panic or no-op?** Recommended: no-op (a `sync.Once`), as Arrow's own
    `Release` past zero is tolerated by the adapter's callers. Trade-off: hides a double release.
 
+## Resolved open questions
+
+1. Do the cheap wins of step 0 first (bulk read-only accessors, no per-row loops); add the handover only if the threshold is still exceeded after them. (autopilot: recommended answer)
+2. The API is per batch: `Batch.Keep() (release func())`, not a scan option. (autopilot: recommended answer)
+3. Releasing twice is a no-op (`sync.Once`). (autopilot: recommended answer)
+
 ## Closing the issue
 
 This spec closes #105. The implementing PR body **must** carry `Closes #105` so the squash-merge
