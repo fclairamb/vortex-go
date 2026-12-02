@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/fclairamb/vortex-go/compare/v0.4.0...v0.4.1) (2026-12-02)
+
+
+### Performance Improvements
+
+* **arrow:** Arrow records are built without copying most buffers: the new `Batch.Keep()` keeps a batch's memory (and the file mapping) alive past the loop until its `release` is called, and `Column` gains bulk read-only accessors (`Validity`, `Bits`, `Ranges`, `FixedBytes`); a full scan to Arrow goes from 3.57x to 1.38x the time of a plain column scan ([#108](https://github.com/fclairamb/vortex-go/issues/108)) ([f562b59](https://github.com/fclairamb/vortex-go/commit/f562b5960bbbed227db15de1ecfd652c19115e50))
+
 ## [0.4.0](https://github.com/fclairamb/vortex-go/compare/v0.3.0...v0.4.0) (2026-12-02)
 
 
