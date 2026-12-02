@@ -131,3 +131,55 @@ func ExampleWriteRecords() {
 	// Output:
 	// n 2
 }
+
+// A filtered scan read as records goes straight into WriteRecords: the lines of the Arrow section
+// of the README are the ones between the markers below (TestReadmeExample checks it).
+func ExampleNewRecordReader_toWriter() {
+	f := exampleFile()
+	defer f.Close()
+	ctx := context.Background()
+	var out bytes.Buffer
+	// example:begin
+	r, err := vortexarrow.NewRecordReader(ctx, f, vortexarrow.ReadOptions{
+		Query:   vortex.Query{Filter: vortex.Col("id").Gt(int64(2))},
+		Columns: []string{"name"},
+	})
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer r.Release()
+	// r is an array.RecordReader: it goes straight into WriteRecords.
+	err = vortexarrow.WriteRecords(&out, r, vortex.WriteOptions{})
+	// example:end
+	if err != nil {
+		log.Fatal(err)
+	}
+	g, err := vortex.Open(bytes.NewReader(out.Bytes()), int64(out.Len()))
+	if err != nil {
+		log.Fatal(err)
+	}
+	defer g.Close()
+	fmt.Println(g.NumRows(), "rows")
+	// Output:
+	// 2 rows
+}
+
+// exampleFile is a file of 4 rows: id and name.
+func exampleFile() *vortex.File {
+	var buf bytes.Buffer
+	w := vortex.NewWriter(&buf, vortex.NewSchema(
+		vortex.Field{Name: "id", Type: vortex.Int64Type()},
+		vortex.Field{Name: "name", Type: vortex.Utf8Type()},
+	), vortex.WriteOptions{})
+	if err := w.Write(vortex.Of([]int64{1, 2, 3, 4}), vortex.OfStrings([]string{"a", "b", "c", "d"})); err != nil {
+		log.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		log.Fatal(err)
+	}
+	f, err := vortex.Open(bytes.NewReader(buf.Bytes()), int64(buf.Len()))
+	if err != nil {
+		log.Fatal(err)
+	}
+	return f
+}

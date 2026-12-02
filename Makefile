@@ -1,4 +1,4 @@
-.PHONY: arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
+.PHONY: arrow-bench arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
 
 # Every blocking gate. CI runs this, run it before every push.
 check: nocgo deps cover race arrow-check
@@ -58,6 +58,12 @@ arrow-cover:
 
 arrow-race:
 	go -C arrow test -race ./...
+
+# The cost of the copy: NewRecordReader against the column scan, on the file the root benchmarks
+# generate (made first here). Not part of check. Compare two runs with benchstat.
+arrow-bench:
+	go test -run '^$$' -bench Scan3of16 -benchtime 1x .
+	go -C arrow test -run '^$$' -bench . -benchmem -count $(BENCH_COUNT) ./...
 
 # Rewrites the generated files: the example and the support matrix of README.md, and api.txt
 # (go doc -all). CI runs this, then git diff --exit-code. The output of go doc is only

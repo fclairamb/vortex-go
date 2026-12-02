@@ -47,6 +47,15 @@ jobs:
           go -C bench mod tidy -diff
           go -C bench vet ./...
 
+      # arrow/ is released on its own tags (arrow/vX.Y.Z) and its go.mod names a root release.
+      # On the release pull request of the arrow component only, build it as its users do, with
+      # no go.work: a go.mod that names a root release without the API arrow/ uses fails here.
+      # Then bump it (go -C arrow get github.com/fclairamb/vortex-go@vX.Y.Z), the root being
+      # released first (CLAUDE.md, Releases).
+      - name: arrow/ builds against the released root
+        if: matrix.lint && startsWith(github.head_ref, 'release-please--branches--main--components--arrow')
+        run: GOWORK=off go -C arrow build ./...
+
       # cmd/govtx is a module of its own too, which has parquet-go: the root module never does.
       # Its go.work (in cmd/govtx) makes it build against this checkout and not against the
       # release its go.mod names, which has not got Layout and Query.Stats yet.

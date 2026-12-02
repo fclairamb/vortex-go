@@ -153,7 +153,8 @@ Coverage does not prove correctness. Goal 2 does. Coverage proves there is no co
 
 - **Byte-identical output with the Rust writer.** The format leaves layout, segment order
   and encoding choice to the writer.
-- **Arrow in the core module.** An adapter can live in a separate module later.
+- **Arrow in the core module.** The adapter is the nested module `arrow/` (`go get
+  github.com/fclairamb/vortex-go/arrow`), so that arrow-go never enters the root's `go.mod`.
 - **A query engine.** Projection and filters only. No joins, no aggregations.
 - **The `preview` and `unstable` editions**, and third-party encodings.
 - **Big-endian platforms.**
@@ -187,3 +188,16 @@ Coverage does not prove correctness. Goal 2 does. Coverage proves there is no co
   package as the slice casts. Measured on an Apple M4 with Go 1.27, for a struct of 6
   fields: 4.8 ns per row with `unsafe`, 26 ns with `reflect`, 3.5 ns for hand-written
   code. No allocation in any of them. `reflect` costs about 3.7 ns per field.
+- **Arrow adapter** (#101; autopilot, recommended answers where marked). It is a nested module,
+  `arrow/` (package `vortexarrow`), not part of the core module: arrow-go and its dependencies
+  stay out of the root `go.mod`, which keeps one dependency. It copies the values of a scan into
+  Arrow buffers first (zero-copy would need a core API handing over a batch's buffers). It has its
+  own tags `arrow/vX.Y.Z` and its own release-please component, with a separate release pull
+  request each (autopilot: recommended answer). It has the same gates as the root: 100% coverage,
+  no cgo, the allowed modules listed (`make arrow-check`), race, lint. A type with no equivalent is
+  an error that names the field, never a silent conversion.
+- **Zero-copy Arrow is worth a follow-up (a core API)** (autopilot: recommended threshold, 25% of the scan
+  time of the 3-column or full scan, or twice its bytes). Measured on an Apple M2 Pro, Go 1.27, 1M
+  rows, median of 6 runs (docs/benchmarks.md, "Arrow adapter"): the copy costs +222% of the time
+  on the full scan and +180% on the 3-column scan, and allocates 41 and 109 times the bytes. The
+  filtered scan (1% of the rows) is within noise (+7%). The threshold is exceeded.

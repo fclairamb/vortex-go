@@ -294,6 +294,56 @@ it is out of scope.
   (1 MiB, reads of 16 MiB at most). A reader that returns fewer bytes without an error is
   called again for the rest.
 
+## Arrow
+
+The adapter is the nested module `arrow/`, package `vortexarrow`
+(`go get github.com/fclairamb/vortex-go/arrow`). It is a module of its own so that arrow-go
+never enters the root `go.mod`, and it has its own tags, `arrow/vX.Y.Z`.
+
+```go
+func NewRecordReader(ctx context.Context, f *vortex.File, o ReadOptions) (array.RecordReader, error)
+func ReadTable(ctx context.Context, f *vortex.File, o ReadOptions) (arrow.Table, error)
+func NewWriter(w io.Writer, s *arrow.Schema, o vortex.WriteOptions) (*Writer, error)
+func (w *Writer) Write(rec arrow.RecordBatch) error
+func (w *Writer) SetMetadata(key string, value []byte) error
+func (w *Writer) Close() error
+func WriteRecords(w io.Writer, r array.RecordReader, o vortex.WriteOptions) error
+func ToArrowSchema(s *vortex.Schema, o TypeOptions) (*arrow.Schema, error)
+func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
+```
+
+`ReadOptions` holds the `Query` and `Columns` passed to `File.Scan`, an `Allocator` and the
+`TypeOptions`. Each batch of the scan is one record. A runnable version is `ExampleNewRecordReader`
+in `arrow/example_test.go`.
+
+| Vortex | Arrow |
+|---|---|
+| null, bool, int8-64, uint8-64, float16-64 | the same (`float16` is Arrow's `float16`) |
+| utf8, binary | string, binary (`ViewTypes`: string_view, binary_view) |
+| decimal, precision up to 38 | decimal128 |
+| decimal, precision 39 to 76 | decimal256 |
+| list, fixed-size list | list, fixed_size_list |
+| map | map |
+| struct | struct |
+| date (day, ms) | date32, date64 |
+| time (s, ms) / (us, ns) | time32 / time64 |
+| timestamp, with its zone | timestamp, with its zone |
+| uuid | extension `arrow.uuid` on fixed_size_binary(16) |
+| variant | extension `arrow.parquet.variant` on struct<metadata, value> |
+
+Going the other way, large_string, large_binary and the view types give utf8 and binary;
+dictionary and run-end encoded types give the type of their values; any other type, and any
+other extension type, is an error that names the field and wraps `errors.ErrUnsupported`.
+
+**Lifetime.** The values are copied into Arrow buffers of the allocator: a record is reference counted and
+independent of the scan and of the file, which can be closed. It stays valid after the next
+`Next`, until it is released. The reader's last `Release` ends the scan, also when it was not
+read to the end.
+
+**Why a separate module.** arrow-go has about 70 modules in its graph. The core module has one
+dependency and no cgo, and that is a promise. The adapter checks its own gates (`make
+arrow-check`): the same coverage, no cgo, and a list of the modules it may link.
+
 ## Why this shape
 
 - **Iterators, not `Next`/`Err`/`Close`.** `range` handles the cleanup. Rows are yielded by
