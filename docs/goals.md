@@ -190,8 +190,8 @@ Coverage does not prove correctness. Goal 2 does. Coverage proves there is no co
   code. No allocation in any of them. `reflect` costs about 3.7 ns per field.
 - **Arrow adapter** (#101; autopilot, recommended answers where marked). It is a nested module,
   `arrow/` (package `vortexarrow`), not part of the core module: arrow-go and its dependencies
-  stay out of the root `go.mod`, which keeps one dependency. It copies the values of a scan into
-  Arrow buffers first (zero-copy would need a core API handing over a batch's buffers). It has its
+  stay out of the root `go.mod`, which keeps one dependency. Its records wrap the buffers of a
+  kept batch whose layout is Arrow's, and build the others (#105, below). It has its
   own tags `arrow/vX.Y.Z` and its own release-please component, with a separate release pull
   request each (autopilot: recommended answer). It has the same gates as the root: 100% coverage,
   no cgo, the allowed modules listed (`make arrow-check`), race, lint. A type with no equivalent is
@@ -202,6 +202,21 @@ Coverage does not prove correctness. Goal 2 does. Coverage proves there is no co
   on the full scan and +180% on the 3-column scan, and allocates 41 and 109 times the bytes. The
   filtered scan (1% of the rows) is within noise (+7%). The threshold is exceeded. The follow-up
   is filed as [#105](https://github.com/fclairamb/vortex-go/issues/105).
+- **Zero-copy Arrow: bulk accessors first, then a per-batch handover** (#105; autopilot:
+  recommended answers). The cheap wins came first (`Column.Validity`, `Bits`, `Ranges`,
+  `FixedBytes`, read-only views): they took the full scan from 3.57x to 2.16x the scan time but
+  left the bytes at 37x, so the handover followed. `Batch.Keep() (release func())` is per batch,
+  not a scan option: a consumer that keeps nothing pays nothing, and a batch is still valid for
+  one iteration by default. A second release is a no-op (a `sync.Once`). A Keep covers every
+  buffer the scan handed out before it (an epoch of the scan's pool) rather than a list of the
+  batch's arenas and reads, which would have to follow every reader that shares memory between
+  batches (segments, dictionaries, the read buffers, the picked rows of a filter); a buffer given
+  back while a Keep covers it waits for the release. The adapter has no option to copy instead:
+  no case measured faster with the copy. Measured on an Apple M2 Pro, Go 1.27.4, 1M rows,
+  6 interleaved runs ([benchmarks.md](benchmarks.md#arrow-adapter)): 1.38x the scan time and
+  15x its bytes on the full scan, 1.74x and 41x on the 3-column scan. The threshold of #101 is
+  still exceeded; what is left is built, not shareable: the 32-bit offsets of strings and the
+  bytes of dictionary strings, whose ranges are out of order.
 - **Arrow adapter conventions** (autopilot: recommended answers). The package is named
   `vortexarrow` (the directory is `arrow/`, the name avoids shadowing arrow-go's `arrow`).
   Strings and binary read as `utf8` and `binary` by default, and as the view types
