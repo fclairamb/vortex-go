@@ -18,7 +18,7 @@ import (
 // convertRows converts the rows s of c and returns the canonical bytes of the array.
 func convertRows(t testing.TB, a memory.Allocator, c *vortex.Column, dt arrow.DataType, s sel) [][]byte {
 	t.Helper()
-	d, err := convert(a, c, dt, s)
+	d, err := convert(a, nil, c, dt, s)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,19 +81,19 @@ func TestConvertWrongType(t *testing.T) {
 	a := checked(t)
 	withBatch(t, testdata+"/0.96.0/primitives.vortex", func(b *vortex.Batch) {
 		// f32 is the first column of the fixture
-		if _, err := convert(a, b.Col(0), arrow.PrimitiveTypes.Int64, sel{n: 1}); err == nil {
+		if _, err := convert(a, nil, b.Col(0), arrow.PrimitiveTypes.Int64, sel{n: 1}); err == nil {
 			t.Fatal("a number of the wrong type must fail")
 		}
 	})
 	withBatch(t, testdata+"/0.96.0/list.vortex", func(b *vortex.Batch) {
-		_, err := convert(a, b.Col(0), arrow.ListOf(arrow.PrimitiveTypes.Float64), sel{n: b.Len()})
+		_, err := convert(a, nil, b.Col(0), arrow.ListOf(arrow.PrimitiveTypes.Float64), sel{n: b.Len()})
 		if err == nil {
 			t.Fatal("a list of the wrong element type must fail")
 		}
 	})
 	withBatch(t, testdata+"/0.96.0/struct_nested.vortex", func(b *vortex.Batch) {
 		wrong := arrow.StructOf(arrow.Field{Name: "x", Type: arrow.PrimitiveTypes.Float64})
-		_, err := convert(a, b.Col(0), wrong, sel{n: b.Len()})
+		_, err := convert(a, nil, b.Col(0), wrong, sel{n: b.Len()})
 		if err == nil {
 			t.Fatal("a struct of the wrong field type must fail")
 		}

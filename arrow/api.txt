@@ -27,11 +27,16 @@ func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
 
 func NewRecordReader(ctx context.Context, f *vortex.File, o ReadOptions) (
 	array.RecordReader, error)
-    NewRecordReader returns a reader of the records of a scan of f, one record
-    a batch, with the Arrow schema of the projected columns. A column that
-    does not exist, or whose type has no Arrow equivalent, is an error here,
-    before any read. The reader copies the values into buffers of the allocator,
-    so a record is valid after the next call to Next, until it is released.
+    NewRecordReader returns a reader of the records of a scan of f,
+    one record a batch, with the Arrow schema of the projected columns.
+    A column that does not exist, or whose type has no Arrow equivalent, is an
+    error here, before any read. A record is valid after the next call to Next,
+    until it is released: it wraps the buffers of its batch that Arrow can
+    read as they are (numbers, dates and times, bitmaps on a byte boundary,
+    decimals stored at Arrow's width, UUIDs, strings stored in order) and holds
+    the batch (vortex.Batch.Keep) until its last release; the others are built
+    in buffers of the allocator. A record not released keeps the memory of its
+    batch from the scan.
 
     The scan runs on the goroutine that calls Next. Release the reader, also
     when it is not read to the end: that stops the scan. The reader is not safe

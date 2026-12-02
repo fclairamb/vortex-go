@@ -350,10 +350,17 @@ Going the other way, large_string, large_binary and the view types give utf8 and
 dictionary and run-end encoded types give the type of their values; any other type, and any
 other extension type, is an error that names the field and wraps `errors.ErrUnsupported`.
 
-**Lifetime.** The values are copied into Arrow buffers of the allocator: a record is reference counted and
-independent of the scan and of the file, which can be closed. It stays valid after the next
-`Next`, until it is released. The reader's last `Release` ends the scan, also when it was not
-read to the end.
+**Lifetime.** A record keeps its batch (`Batch.Keep`) and wraps the buffers whose layout is
+Arrow's: the numbers, dates, times and timestamps, the validity and bool bitmaps that start on
+a byte, the decimals stored at Arrow's width (16 or 32 bytes), the UUIDs, the bytes of strings
+stored in order (and, as views, the bytes of any string column). The others are built in
+buffers of the allocator: the 32-bit offsets of strings and lists, narrower decimals, bitmaps
+at another bit offset, the elements of lists, variants. A record is reference counted and
+independent of the reader and of the file, which can be closed (a mapped file stays mapped
+until its last record is released). It stays valid after the next `Next`, until it is
+released, and its batch goes back to the scan with its last buffer: a record never released
+keeps the memory of its batch. There is no option to copy instead. The reader's last
+`Release` ends the scan, also when it was not read to the end.
 
 **Why a separate module.** arrow-go has about 70 modules in its graph. The core module has one
 dependency and no cgo, and that is a promise. The adapter checks its own gates (`make

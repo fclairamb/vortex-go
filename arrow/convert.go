@@ -3,6 +3,7 @@ package vortexarrow
 import (
 	"fmt"
 	"math"
+	"sync/atomic"
 
 	"github.com/apache/arrow-go/v18/arrow"
 	"github.com/apache/arrow-go/v18/arrow/array"
@@ -12,8 +13,45 @@ import (
 	vortex "github.com/fclairamb/vortex-go"
 )
 
-// The copy of a column of a batch into an Arrow array. A batch is valid for one iteration of
-// the scan only, so every value is copied into buffers of the allocator.
+// The conversion of a column of a batch into an Arrow array. The reader keeps the batch
+// (vortex.Batch.Keep): the buffers whose layout is Arrow's are wrapped, not copied, and the
+// others are built in buffers of the allocator.
+
+// share is the memory of a kept batch that the arrays of a record wrap. It counts the wrapped
+// buffers, and one more for the build of the record: the last release gives the batch back.
+// It is the memory.Allocator of the buffers it wraps, which call Free on their last release.
+type share struct {
+	release func()
+	refs    atomic.Int64
+}
+
+// newShare starts the count of a kept batch, at the reference of the build.
+func newShare(release func()) *share {
+	sh := &share{release: release}
+	sh.refs.Store(1)
+	return sh
+}
+
+// wrap makes a buffer of the bytes b of the batch.
+func (sh *share) wrap(b []byte) *memory.Buffer {
+	sh.refs.Add(1)
+	return memory.NewBufferWithAllocator(b, sh)
+}
+
+// done drops a reference.
+func (sh *share) done() {
+	if sh.refs.Add(-1) == 0 {
+		sh.release()
+	}
+}
+
+// Free is the last release of a wrapped buffer.
+func (sh *share) Free([]byte) { sh.done() }
+
+// Allocate and Reallocate are never called: a wrapped buffer does not grow.
+func (*share) Allocate(int) []byte { panic("vortexarrow: a buffer of a batch does not grow") }
+
+func (*share) Reallocate(int, []byte) []byte { panic("vortexarrow: a buffer of a batch does not grow") }
 
 // maxOffset is the largest offset an Arrow array of 32-bit offsets (string, binary, list, map,
 // the view buffers) can hold. It is a variable so that a test can lower it.
@@ -40,11 +78,39 @@ func (s sel) row(j int) int {
 	return s.off + j
 }
 
-// src is the rows of a column to copy.
+// src is the rows of a column to convert.
 type src struct {
 	c        *vortex.Column
+	sh       *share // the batch the buffers can be wrapped from, nil to copy every one
 	s        sel
 	nullable bool
+}
+
+// whole reports whether the rows are a range: the buffers of the column hold them in order.
+func (x src) whole() bool { return x.s.idx == nil }
+
+// bitmap is the bits of the rows of bits, which start at bit off: wrapped when they start on a
+// byte, copied into a buffer of the allocator otherwise.
+func (x src) bitmap(a memory.Allocator, bits []byte, off int) *memory.Buffer {
+	off += x.s.off
+	size := int(bitutil.BytesForBits(int64(x.s.n)))
+	if x.sh != nil && off%8 == 0 {
+		return x.sh.wrap(bits[off/8 : off/8+size])
+	}
+	buf := memory.NewResizableBuffer(a)
+	buf.Resize(size)
+	bitutil.CopyBitmap(bits, off, x.s.n, buf.Bytes(), 0)
+	return buf
+}
+
+// block is the bytes of the rows of a column of w bytes a row: wrapped, or copied.
+func (x src) block(a memory.Allocator, data []byte, w int, o *owner) {
+	data = data[x.s.off*w : (x.s.off+x.s.n)*w]
+	if x.sh != nil {
+		o.bufs = append(o.bufs, x.sh.wrap(data))
+		return
+	}
+	copy(o.alloc(a, len(data)).Bytes(), data)
 }
 
 func (x src) row(j int) int { return x.s.row(j) }
@@ -112,9 +178,10 @@ func nested(id arrow.Type) kernel {
 	}
 }
 
-// convert copies the rows s of c into an Arrow array of type dt, which the caller owns.
-func convert(a memory.Allocator, c *vortex.Column, dt arrow.DataType, s sel) (arrow.ArrayData, error) {
-	x := src{c: c, s: s, nullable: c.Type().Nullable()}
+// convert makes the rows s of c an Arrow array of type dt, which the caller owns. The buffers
+// of the batch are wrapped when sh is set, copied otherwise.
+func convert(a memory.Allocator, sh *share, c *vortex.Column, dt arrow.DataType, s sel) (arrow.ArrayData, error) {
+	x := src{c: c, sh: sh, s: s, nullable: c.Type().Nullable()}
 	o := &owner{}
 	defer o.release()
 	if dt.ID() == arrow.NULL {
@@ -145,19 +212,15 @@ func (x src) validity(a memory.Allocator) (*memory.Buffer, int) {
 	if !x.nullable {
 		return nil, 0
 	}
-	if x.s.idx == nil { // a range of rows: the bitmap is copied as a block
+	if x.whole() { // the bitmap as a block
 		bits, off, ok := x.c.Validity()
 		if !ok {
 			return nil, 0
 		}
-		off += x.s.off
-		if nulls = x.s.n - bitutil.CountSetBits(bits, off, x.s.n); nulls == 0 {
+		if nulls = x.s.n - bitutil.CountSetBits(bits, off+x.s.off, x.s.n); nulls == 0 {
 			return nil, 0
 		}
-		buf = memory.NewResizableBuffer(a)
-		buf.Resize(int(bitutil.BytesForBits(int64(x.s.n))))
-		bitutil.CopyBitmap(bits, off, x.s.n, buf.Bytes(), 0)
-		return buf, nulls
+		return x.bitmap(a, bits, off), nulls
 	}
 	for j := range x.s.n {
 		if !x.c.Null(x.row(j)) {
@@ -187,11 +250,11 @@ func prim[T vortex.Number](tr traits[T]) kernel {
 		if err != nil {
 			return err
 		}
-		out := tr.CastFromBytes(o.alloc(a, tr.BytesRequired(x.s.n)).Bytes())
-		if x.s.idx == nil {
-			copy(out, vals[x.s.off:x.s.off+x.s.n])
+		if x.whole() {
+			x.block(a, arrow.GetBytes(vals), tr.BytesRequired(1), o)
 			return nil
 		}
+		out := tr.CastFromBytes(o.alloc(a, tr.BytesRequired(x.s.n)).Bytes())
 		for j, r := range x.s.idx {
 			out[j] = vals[r]
 		}
@@ -202,8 +265,8 @@ func prim[T vortex.Number](tr traits[T]) kernel {
 // decimal copies the two (decimal128) or four (decimal256) words of each value.
 func decimal(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 	w := dt.(arrow.DecimalType).BitWidth() / 64
-	if data, width := x.c.FixedBytes(); width == 8*w && x.s.idx == nil { // stored as Arrow stores it
-		copy(o.alloc(a, width*x.s.n).Bytes(), data[x.s.off*width:(x.s.off+x.s.n)*width])
+	if data, width := x.c.FixedBytes(); width == 8*w && x.whole() { // stored as Arrow stores it
+		x.block(a, data, width, o)
 		return nil
 	}
 	out := arrow.Uint64Traits.CastFromBytes(o.alloc(a, 8*w*x.s.n).Bytes())
@@ -218,12 +281,12 @@ func decimal(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 }
 
 func boolean(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
-	out := o.alloc(a, int(bitutil.BytesForBits(int64(x.s.n)))).Bytes()
-	if x.s.idx == nil { // the value of a null row is unspecified in Arrow too
+	if x.whole() { // the value of a null row is unspecified in Arrow too
 		bits, off := x.c.Bits()
-		bitutil.CopyBitmap(bits, off+x.s.off, x.s.n, out, 0)
+		o.bufs = append(o.bufs, x.bitmap(a, bits, off))
 		return nil
 	}
+	out := o.alloc(a, int(bitutil.BytesForBits(int64(x.s.n)))).Bytes()
 	memory.Set(out, 0)
 	for j := range x.s.n {
 		if !x.null(j) && x.c.Bool(x.row(j)) {
@@ -233,10 +296,25 @@ func boolean(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 	return nil
 }
 
-// varlen copies a utf8 or binary column: 32-bit offsets, then the bytes.
+// varlen makes a utf8 or binary column: 32-bit offsets, then the bytes. When the ranges of the
+// rows follow each other, the bytes are wrapped and the offsets are the starts; otherwise the
+// bytes of the valid rows are copied.
 func varlen(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 	data, starts, ends := x.c.Ranges()
 	offs := arrow.Int32Traits.CastFromBytes(o.alloc(a, 4*(x.s.n+1)).Bytes())
+	if x.sh != nil && x.whole() && x.s.n > 0 {
+		if base, end, ok := contiguous(starts[x.s.off:x.s.off+x.s.n], ends[x.s.off:x.s.off+x.s.n]); ok {
+			if err := checkOffset(end - base); err != nil {
+				return err
+			}
+			for j, st := range starts[x.s.off : x.s.off+x.s.n] {
+				offs[j] = int32(st - base)
+			}
+			offs[x.s.n] = int32(end - base)
+			o.bufs = append(o.bufs, x.sh.wrap(data[base:end]))
+			return nil
+		}
+	}
 	total := 0
 	for j := range x.s.n {
 		offs[j] = int32(total)
@@ -257,26 +335,50 @@ func varlen(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 	return nil
 }
 
+// contiguous reports whether each range starts where the one before ends, and gives the start
+// of the first and the end of the last.
+func contiguous(starts, ends []int) (base, end int, ok bool) {
+	for j, st := range starts {
+		if ends[j] < st || j > 0 && st != ends[j-1] {
+			return 0, 0, false
+		}
+	}
+	return starts[0], ends[len(ends)-1], true
+}
+
 // inlineMax is the size up to which a view holds its bytes itself.
 const inlineMax = 12
 
-// view copies a utf8 or binary column as views: the values over 12 bytes go to one buffer.
+// view makes a utf8 or binary column as views: the values over 12 bytes are in one buffer,
+// the bytes of the batch themselves when they can be wrapped, a copy of them otherwise.
 func view(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
+	data, starts, ends := x.c.Ranges()
+	views := arrow.ViewHeaderTraits.CastFromBytes(o.alloc(a, arrow.ViewHeaderTraits.BytesRequired(x.s.n)).Bytes())
+	if x.sh != nil && len(data) <= maxOffset { // a view points anywhere in its buffer
+		for j := range x.s.n {
+			views[j] = arrow.ViewHeader{}
+			if r := x.row(j); !x.null(j) {
+				views[j].SetBytes(data[starts[r]:ends[r]])
+				if ends[r]-starts[r] > inlineMax {
+					views[j].SetIndexOffset(0, int32(starts[r]))
+				}
+			}
+		}
+		o.bufs = append(o.bufs, x.sh.wrap(data))
+		return nil
+	}
 	long := 0
 	for j := range x.s.n {
-		if !x.null(j) {
-			if n := len(x.c.Bytes(x.row(j))); n > inlineMax {
-				long += n
-			}
+		if r := x.row(j); !x.null(j) && ends[r]-starts[r] > inlineMax {
+			long += ends[r] - starts[r]
 		}
 	}
 	if err := checkOffset(long); err != nil {
 		return err
 	}
-	views := arrow.ViewHeaderTraits.CastFromBytes(o.alloc(a, arrow.ViewHeaderTraits.BytesRequired(x.s.n)).Bytes())
-	var data []byte
+	var out []byte
 	if long > 0 {
-		data = o.alloc(a, long).Bytes()
+		out = o.alloc(a, long).Bytes()
 	}
 	pos := 0
 	for j := range x.s.n {
@@ -284,10 +386,11 @@ func view(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 		if x.null(j) {
 			continue
 		}
-		b := x.c.Bytes(x.row(j))
+		r := x.row(j)
+		b := data[starts[r]:ends[r]]
 		views[j].SetBytes(b)
 		if len(b) > inlineMax {
-			copy(data[pos:], b)
+			copy(out[pos:], b)
 			views[j].SetIndexOffset(0, int32(pos))
 			pos += len(b)
 		}
@@ -298,12 +401,12 @@ func view(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 // fixedBinary copies a uuid column: 16 bytes a value.
 func fixedBinary(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 	w := dt.(*arrow.FixedSizeBinaryType).ByteWidth
-	out := o.alloc(a, w*x.s.n).Bytes()
-	if x.s.idx == nil {
+	if x.whole() {
 		data, _ := x.c.FixedBytes()
-		copy(out, data[x.s.off*w:(x.s.off+x.s.n)*w])
+		x.block(a, data, w, o)
 		return nil
 	}
+	out := o.alloc(a, w*x.s.n).Bytes()
 	for j := range x.s.n {
 		if !x.null(j) {
 			copy(out[j*w:(j+1)*w], x.c.Bytes(x.row(j)))
@@ -314,7 +417,7 @@ func fixedBinary(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 
 func structKernel(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 	for k, f := range dt.(*arrow.StructType).Fields() {
-		child, err := convert(a, x.c.Field(k), f.Type, x.s)
+		child, err := convert(a, x.sh, x.c.Field(k), f.Type, x.s)
 		if err != nil {
 			return err
 		}
@@ -426,7 +529,7 @@ func fixedList(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 }
 
 func elems(a memory.Allocator, x src, dt arrow.DataType, s sel, o *owner) error {
-	child, err := convert(a, x.c.Elems(), dt.(arrow.ListLikeType).Elem(), s)
+	child, err := convert(a, x.sh, x.c.Elems(), dt.(arrow.ListLikeType).Elem(), s)
 	if err != nil {
 		return err
 	}
