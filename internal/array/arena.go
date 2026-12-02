@@ -202,7 +202,7 @@ func (a *Arena) Release() {
 // arena, for its next decode, the others go to the pool.
 func (a *Arena) release() {
 	p := a.pool
-	if p.holds.live.Load() > 0 {
+	if p.Holding() { // without the closure otherwise, which would allocate
 		bytes, ints := a.bytes, a.ints
 		if p.Park(a.stamp, func() { p.give(bytes, ints) }) { // a kept batch may read them
 			a.bytes, a.ints = nil, nil

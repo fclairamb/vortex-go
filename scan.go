@@ -372,7 +372,8 @@ type scanner struct {
 	picked    []picked
 	picks     []bool // the fields whose array holds the rows kept only
 	ld        *loader
-	batch     *Batch
+	batch     *Batch // first, until the consumer keeps it
+	first     Batch
 	batchRows int
 }
 
@@ -384,17 +385,24 @@ func newScanner(f *File, p *scanPlan, ld *loader, batchRows int) *scanner {
 	s := &scanner{f: f, p: p, ld: ld, batchRows: batchRows, arrs: make([]*array.Array, len(f.schema.root.fields)),
 		picks: make([]bool, len(f.schema.root.fields)),
 		sel:   make([]int, 0, batchRows), store: make([]Column, len(p.out)), picked: make([]picked, len(p.out))}
-	s.newBatch()
+	s.batch = &s.first
+	s.initBatch()
 	return s
 }
 
-// newBatch makes the batch the scanner fills: once at the start, and again when the consumer
-// kept the one before, whose columns and picked rows the scanner no longer reuses.
-func (s *scanner) newBatch() {
-	s.batch = &Batch{cols: make([]*Column, len(s.p.out)), pool: s.p.pool, mapped: s.f.mapped}
+// initBatch points the batch the scanner fills at its columns.
+func (s *scanner) initBatch() {
+	*s.batch = Batch{cols: make([]*Column, len(s.p.out)), pool: s.p.pool, mapped: s.f.mapped}
 	for i := range s.store {
 		s.batch.cols[i] = &s.store[i]
 	}
+}
+
+// newBatch makes a new batch to fill when the consumer kept the one before, whose columns and
+// picked rows the scanner no longer reuses.
+func (s *scanner) newBatch() {
+	s.batch = new(Batch)
+	s.initBatch()
 	s.picked = make([]picked, len(s.p.out))
 }
 

@@ -51,10 +51,14 @@ func (p *Pool) Keep() *Hold {
 	return k
 }
 
+// Holding reports whether a Hold of the pool lives: Park can keep memory only then. A nil
+// pool holds nothing.
+func (p *Pool) Holding() bool { return p != nil && p.holds.live.Load() > 0 }
+
 // Park keeps the memory of stamp, which give gives back, when a live Hold covers it, and
 // reports whether it did: the caller then forgets it. A nil pool parks nothing.
 func (p *Pool) Park(stamp uint64, give func()) bool {
-	if p == nil || p.holds.live.Load() == 0 {
+	if !p.Holding() {
 		return false
 	}
 	h := &p.holds

@@ -156,7 +156,7 @@ func (p *bufPool) get(n int, refs int32) *ioBuf {
 
 // put gives a buffer back, or to the Hold of a kept batch that may read it.
 func (p *bufPool) put(b *ioBuf) {
-	if p.arrays.Park(b.stamp, func() { p.free1(b) }) {
+	if p.arrays.Holding() && p.arrays.Park(b.stamp, func() { p.free1(b) }) { // no closure otherwise
 		return
 	}
 	p.free1(b)
