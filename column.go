@@ -30,7 +30,8 @@ type Batch struct {
 // Keep extends the life of the memory of the batch past the loop iteration: the batch, its
 // columns, and the slices that Values, Bytes, Bits, Ranges, FixedBytes and Validity return for
 // them, stay valid until release is called. The scan goes on: the next batch is decoded into
-// other memory. Keep must be called during the iteration that returns the batch.
+// other memory. Keep must be called during the iteration that returns the batch. Take the
+// columns (Col) after Keep: a *Column taken before it still points at the scan's storage.
 //
 // release may be called from any goroutine; a second call does nothing. Until then, the
 // memory of the batch is out of the scan's reuse: a consumer that keeps every batch allocates
