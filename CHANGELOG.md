@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/fclairamb/vortex-go/compare/v0.4.0...v0.4.1) (2026-12-02)
+
+
+### Performance Improvements
+
+* **arrow:** zero-copy Arrow records through Batch.Keep ([#108](https://github.com/fclairamb/vortex-go/issues/108)) ([f562b59](https://github.com/fclairamb/vortex-go/commit/f562b5960bbbed227db15de1ecfd652c19115e50))
+
 ## [0.4.0](https://github.com/fclairamb/vortex-go/compare/v0.3.0...v0.4.0) (2026-12-02)
 
 
