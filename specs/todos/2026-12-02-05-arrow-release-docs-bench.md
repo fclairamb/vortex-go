@@ -100,7 +100,14 @@ the copy against the plain column scan, to decide on the zero-copy follow-up (de
   `separate-pull-requests`.
 - The name of the release-please branch for the `arrow` component (for the CI condition).
 
-## Open questions
+## Resolved open questions
+
+Decisions:
+
+1. Release PRs: `separate-pull-requests: true`. (autopilot: recommended answer)
+2. Zero-copy follow-up: opened when the copy adds more than 25% to scan time (3-column or full scan) or allocates more than twice the scan's bytes. (autopilot: recommended answer)
+
+Original questions and trade-offs:
 
 1. **One release PR or one per component.** With two packages, release-please opens one combined
    release PR by default, titled `chore: release main`, instead of today's

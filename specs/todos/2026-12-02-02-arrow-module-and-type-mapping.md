@@ -172,7 +172,14 @@ All in `arrow/` (`go -C arrow test ./...`), offline:
 - Whether `go list -deps -test` with `{{.Module}}` also lists the test-only modules (they belong to
   the allowed list too, or the gate runs without `-test`: pick one and say it in the comment).
 
-## Open questions
+## Resolved open questions
+
+Decisions:
+
+1. Package name: `package vortexarrow`, import path unchanged. (autopilot: recommended answer)
+2. Reader string/binary types: `utf8` / `binary` by default, `TypeOptions.ViewTypes` for the view types. (autopilot: recommended answer)
+
+Original questions and trade-offs:
 
 1. **Package name.** The import path is set by #101 (`.../vortex-go/arrow`). A package named `arrow`
    collides with `github.com/apache/arrow-go/v18/arrow`, which every caller imports too, so every

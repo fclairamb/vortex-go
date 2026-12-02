@@ -113,7 +113,13 @@ Offline, in `arrow/`:
 - Whether `oracle.py check` reads a folder other than `.cache/interop` (the arrow interop files can
   go into a sub-folder of it).
 
-## Open questions
+## Resolved open questions
+
+Decisions:
+
+1. Arrow schema metadata: not written automatically; the caller uses `WriteOptions.Metadata` or `SetMetadata`. (autopilot: recommended answer)
+
+Original questions and trade-offs:
 
 1. **Arrow schema metadata.** Arrow schemas carry string key/value metadata (pandas and Spark put
    theirs there); a Vortex file holds at most 16 user metadata entries with keys of 64 bytes.
