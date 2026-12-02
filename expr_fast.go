@@ -5,8 +5,9 @@ import (
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
-// The fast path of a filter: a comparison of an integer column with one literal is a test of
-// range, run on the values of the batch as they are in memory.
+// The fast path of a filter: a comparison of a column of integers or of floats with one literal
+// is run on the values of the batch as they are in memory, and the terms of an And one after
+// the other, each on the rows that the ones before it keep.
 
 // intRange is the values an integer comparison keeps: the ones from lo to hi (included), or
 // the ones outside when out is set. lo and hi are the bits of integers of the type of the
@@ -57,23 +58,73 @@ func rangeOf(p array.PType, op exprOp, c *lit) intRange {
 	return intRange{lo: v, hi: highest}
 }
 
-// selectFast appends to sel the rows of the n of the batch for which the filter is true, when
-// the filter is one it has a fast path for: it is not ok otherwise, and sel is as it was.
-func (n *node) selectFast(rows int, sel []int) ([]int, bool) {
+// selectRows returns, in sel, which is empty, the rows of the first rows of the batch for which
+// the filter is true.
+func (n *node) selectRows(rows int, sel []int) []int {
+	if n.op == opAnd && len(n.kids) > 0 {
+		sel = n.kids[0].selectRows(rows, sel)
+		for _, k := range n.kids[1:] {
+			sel = k.refine(sel)
+		}
+		return sel
+	}
+	if out, ok := n.selectFast(sel[:rows], nil); ok {
+		return out
+	}
+	for i := range rows {
+		if n.eval(i) == triTrue {
+			sel = append(sel, i)
+		}
+	}
+	return sel
+}
+
+// refine keeps the rows of sel for which the filter is true, in sel.
+func (n *node) refine(sel []int) []int {
+	if n.op == opAnd {
+		for _, k := range n.kids {
+			sel = k.refine(sel)
+		}
+		return sel
+	}
+	if out, ok := n.selectFast(sel, sel); ok {
+		return out
+	}
+	kept := sel[:0]
+	for _, i := range sel {
+		if n.eval(i) == triTrue {
+			kept = append(kept, i)
+		}
+	}
+	return kept
+}
+
+// selectFast writes in sel the rows for which the filter is true, among the rows in when it
+// is not nil and among the first len(sel) rows of the batch when it is, when the filter is one
+// it has a fast path for: it is not ok otherwise. in may be sel itself.
+func (n *node) selectFast(sel, in []int) ([]int, bool) {
 	l := n.leaf
-	if l == nil || l.kind != valInt || len(l.lits) != 1 {
-		return sel, false
+	if l == nil || len(l.lits) != 1 || l.op == opIsNull {
+		return nil, false
 	}
 	a := l.chain[len(l.chain)-1]
 	if a.Type.Kind != array.Prim {
-		return sel, false
+		return nil, false
 	}
 	op := l.op
 	if op == opIn { // an Eq is kept as an In of one literal: IsNull has none, a real In has more
 		op = opEq
 	}
-	sel = sel[:rows]
-	sel = sel[:selectInts(sel, a, rangeOf(a.Type.PType, op, &l.lits[0]))]
+	switch p := a.Type.PType; {
+	case l.kind == valInt:
+		sel = sel[:selectInts(sel, in, a, rangeOf(p, op, &l.lits[0]))]
+	case l.kind == valFloat && p == array.F32:
+		sel = sel[:selectFloats(sel, in, unsafex.Slice[float32](a.Data), op, l.lits[0].f)]
+	case l.kind == valFloat && p == array.F64:
+		sel = sel[:selectFloats(sel, in, unsafex.Slice[float64](a.Data), op, l.lits[0].f)]
+	default:
+		return nil, false
+	}
 	// A null row, or a row of a null parent, compares to nothing.
 	for _, c := range l.chain {
 		if c.Validity == nil {
@@ -90,34 +141,83 @@ func (n *node) selectFast(rows int, sel []int) ([]int, bool) {
 	return sel, true
 }
 
-// selectInts writes in sel the rows of a, an array of integers, one per row of sel, that are in
-// the range r. It returns their number.
-func selectInts(sel []int, a *array.Array, r intRange) int {
-	switch a.Type.PType {
-	case array.I8:
-		return selectRange[int8, uint8](sel, unsafex.Slice[int8](a.Data), int8(r.lo), int8(r.hi), r.out)
-	case array.I16:
-		return selectRange[int16, uint16](sel, unsafex.Slice[int16](a.Data), int16(r.lo), int16(r.hi), r.out)
-	case array.I32:
-		return selectRange[int32, uint32](sel, unsafex.Slice[int32](a.Data), int32(r.lo), int32(r.hi), r.out)
-	case array.I64:
-		return selectRange[int64, uint64](sel, unsafex.Slice[int64](a.Data), int64(r.lo), int64(r.hi), r.out)
-	case array.U8:
-		return selectRange[uint8, uint8](sel, a.Data, uint8(r.lo), uint8(r.hi), r.out)
-	case array.U16:
-		return selectRange[uint16, uint16](sel, unsafex.Slice[uint16](a.Data), uint16(r.lo), uint16(r.hi), r.out)
-	case array.U32:
-		return selectRange[uint32, uint32](sel, unsafex.Slice[uint32](a.Data), uint32(r.lo), uint32(r.hi), r.out)
+// selectFloats writes in sel the rows of vals that compare as op to c, among the rows in, or
+// among the first len(sel) ones when in is nil. It returns their number. A NaN is different
+// from everything, and neither under nor over anything.
+func selectFloats[T float32 | float64](sel, in []int, vals []T, op exprOp, c float64) int {
+	k := 0
+	if in != nil {
+		for _, i := range in {
+			sel[k] = i
+			if holdsFloat(op, float64(vals[i]), c) {
+				k++
+			}
+		}
+		return k
 	}
-	return selectRange[uint64, uint64](sel, unsafex.Slice[uint64](a.Data), r.lo, r.hi, r.out)
+	for i, v := range vals[:len(sel)] {
+		sel[k] = i
+		if holdsFloat(op, float64(v), c) {
+			k++
+		}
+	}
+	return k
 }
 
-// selectRange writes in sel the rows of vals, one per row of sel, that are from lo to hi, or
-// outside when out is set. It returns their number. lo is at most hi: a value is in the range
-// when it minus lo, as the unsigned integer U of its width, is at most hi minus lo, which is
-// one comparison.
-func selectRange[T unsafex.Integer, U unsafex.Unsigned](sel []int, vals []T, lo, hi T, out bool) int {
+// holdsFloat is whether the float v compares as op to c.
+func holdsFloat(op exprOp, v, c float64) bool {
+	switch op {
+	case opEq:
+		return v == c
+	case opNe:
+		return v != c
+	case opLt:
+		return v < c
+	case opLe:
+		return v <= c
+	case opGt:
+		return v > c
+	}
+	return v >= c
+}
+
+// selectInts writes in sel the rows of a, an array of integers, that are in the range r, among
+// the rows in, or among the first len(sel) ones when in is nil. It returns their number.
+func selectInts(sel, in []int, a *array.Array, r intRange) int {
+	switch a.Type.PType {
+	case array.I8:
+		return selectRange[int8, uint8](sel, in, unsafex.Slice[int8](a.Data), int8(r.lo), int8(r.hi), r.out)
+	case array.I16:
+		return selectRange[int16, uint16](sel, in, unsafex.Slice[int16](a.Data), int16(r.lo), int16(r.hi), r.out)
+	case array.I32:
+		return selectRange[int32, uint32](sel, in, unsafex.Slice[int32](a.Data), int32(r.lo), int32(r.hi), r.out)
+	case array.I64:
+		return selectRange[int64, uint64](sel, in, unsafex.Slice[int64](a.Data), int64(r.lo), int64(r.hi), r.out)
+	case array.U8:
+		return selectRange[uint8, uint8](sel, in, a.Data, uint8(r.lo), uint8(r.hi), r.out)
+	case array.U16:
+		return selectRange[uint16, uint16](sel, in, unsafex.Slice[uint16](a.Data), uint16(r.lo), uint16(r.hi), r.out)
+	case array.U32:
+		return selectRange[uint32, uint32](sel, in, unsafex.Slice[uint32](a.Data), uint32(r.lo), uint32(r.hi), r.out)
+	}
+	return selectRange[uint64, uint64](sel, in, unsafex.Slice[uint64](a.Data), r.lo, r.hi, r.out)
+}
+
+// selectRange writes in sel the rows of vals that are from lo to hi, or outside when out is
+// set, among the rows in, or among the first len(sel) ones when in is nil. It returns their
+// number. lo is at most hi: a value is in the range when it minus lo, as the unsigned integer U
+// of its width, is at most hi minus lo, which is one comparison.
+func selectRange[T unsafex.Integer, U unsafex.Unsigned](sel, in []int, vals []T, lo, hi T, out bool) int {
 	k, span := 0, U(hi-lo)
+	if in != nil {
+		for _, i := range in {
+			sel[k] = i
+			if (U(vals[i]-lo) > span) == out {
+				k++
+			}
+		}
+		return k
+	}
 	vals = vals[:len(sel)]
 	if out {
 		for i, v := range vals {

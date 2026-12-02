@@ -24,11 +24,12 @@ skipped by their statistics, the pages by their column index, the row groups rea
 | File size | 519.2 MiB | 505.7 MiB | 0.97x |
 | Full scan, 16 columns | 651 ms, 519.0 MiB read | 221 ms, 568.4 MiB read | 0.34x |
 | 3 columns out of 16 (`id,price,city`) | 146 ms, 60.6 MiB read | 41 ms, 29.4 MiB read | 0.28x |
-| Filter keeping 1% (`user < 1000`, 3 columns) | 109 ms, 86.6 MiB read | 118 ms, 45.7 MiB read | 1.09x |
-| Filter on the sorted key (`id >= 9000000`, 3 columns) | 24.5 ms, 8.8 MiB read | 17.9 ms, 6.3 MiB read | 0.73x |
+| Filter keeping 1% (`user < 1000`, 3 columns) | 110 ms, 86.6 MiB read | 11.9 ms, 49.4 MiB read | 0.11x |
+| Filter on the sorted key (`id >= 9000000`, 3 columns) | 25.9 ms, 8.8 MiB read | 5.8 ms, 6.3 MiB read | 0.22x |
 
 The filter on `user`, uniform random, rules out no page nor zone: both read every row of the column and filter
-it, and Parquet is as fast as Vortex there. Rebuild it:
+it. Vortex then decodes the rows kept of the other columns only. The two filters were measured again with
+`--runs 25` after the filter of an `And` got its fast path. Rebuild it:
 
 ```bash
 go install github.com/fclairamb/vortex-go/cmd/govtx@latest

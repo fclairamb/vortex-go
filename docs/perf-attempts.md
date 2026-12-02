@@ -62,6 +62,11 @@ section; the ratios quoted against Rust come from the CI bench (`bench.json` on 
   allocation churn, not a bug (see [benchmarks.md](benchmarks.md), the traps section). It is
   also **darwin only**: `sysUsedOS` does nothing of the kind on Linux, where the ratios
   against Rust are measured. Do not spend a change on that share.
+- **On darwin, the CPU profile understates the goroutine of the scan.** The filter of
+  `govtx compare` (2026-12-02) took 117 ms a scan, of which 100 ms were `(*node).eval` row by
+  row: the profile gave it 35 ms and put 56 % of the samples in `pthread_cond_signal`. What
+  found it was a timing of the same scan with and without the suspect (a bare comparison
+  against the same one in an `And`: 8 ms against 113 ms), not the profile.
 - Small cases are noisy: `tpch_lineitem/write_compact` 4 threads swings 26.8-29.5 ms between
   runs (±10 %). Act on nothing under 5 %, and use `count ≥ 5` for anything below 10 %.
 - Gates before every push: `make check` (nocgo, deps, 100 % of the blocks, race detector,
@@ -434,6 +439,18 @@ test, in the arena of the batch: one loop for `take` and `takeSel` instead of tw
 less. `scan_range`: **−60 to −71 % of `B/op`** (4.8 → 1.9 MiB), −8 % of allocations; the
 times of that session (load 12) only show `scan_range/mapped` −24.5 % (p=0.003), the CI
 bench of the pull request is the judge.
+
+**The fast path of a filter, for an `And` and for floats (2026-12-02).** `selectFast` was
+taken by a filter that is one comparison of integers and by nothing else: `govtx` builds its
+filter as an `And` of its terms, even of one, so every row went through `(*node).eval`, about
+10 ns a row. `selectRows` now runs the terms of an `And` one after the other, each on the rows
+the ones before keep, and a comparison of `f32` or `f64` has the fast path of the integers.
+`govtx compare` on `gen16`, 3 columns, `user < 1000` (1 % of the rows): 117 → 12 ms;
+`id >= 9000000`: 18 → 6 ms; `price < 10`, a float, 20 ms with its fast path (not measured
+before). Against Parquet, at a load of 13 to 18, three times 25 runs: 0.11 to 0.13 and 0.22
+to 0.24, where it was 1.09 and 0.73. Still row by row:
+`Or`, `Not`, an `In` of several literals, `IsNull`, the strings, the booleans, the decimals
+and `f16`. No case of `bench/cases.json` has such a filter: add the case before the path.
 
 ### Leads it opened, not yet tried, by expected value
 
