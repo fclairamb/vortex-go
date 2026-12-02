@@ -22,6 +22,23 @@ func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
     FromArrowSchema returns the Vortex schema of an Arrow schema. A type with no
     Vortex equivalent is an error that names the field and the type.
 
+func NewRecordReader(ctx context.Context, f *vortex.File, o ReadOptions) (
+	array.RecordReader, error)
+    NewRecordReader returns a reader of the records of a scan of f, one record
+    a batch, with the Arrow schema of the projected columns. A column that
+    does not exist, or whose type has no Arrow equivalent, is an error here,
+    before any read. The reader copies the values into buffers of the allocator,
+    so a record is valid after the next call to Next, until it is released.
+
+    The scan runs on the goroutine that calls Next. Release the reader, also
+    when it is not read to the end: that stops the scan. The reader is not safe
+    for concurrent use, except Retain and Release.
+
+func ReadTable(ctx context.Context, f *vortex.File, o ReadOptions) (
+	arrow.Table, error)
+    ReadTable reads every record of the scan into a table, for tests and small
+    files.
+
 func ToArrowField(name string, t vortex.Type, o TypeOptions) (arrow.Field, error)
     ToArrowField returns the Arrow field of a Vortex type: its nullability is
     the one of the type.
@@ -42,6 +59,18 @@ func VariantType() arrow.ExtensionType
 
 
 TYPES
+
+type ReadOptions struct {
+	// Query is passed to File.Scan as it is: the filter, the rows and the stats.
+	Query vortex.Query
+	// Columns is the projection, passed to File.Scan: every column when empty.
+	Columns []string
+	// Allocator allocates the buffers of the records. Nil is memory.DefaultAllocator.
+	Allocator memory.Allocator
+	// Types are the options of the type mapping.
+	Types TypeOptions
+}
+    ReadOptions are the options of NewRecordReader.
 
 type TypeOptions struct {
 	// ViewTypes maps utf8 and binary to string_view and binary_view, as the reference does,
