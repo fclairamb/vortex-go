@@ -63,6 +63,20 @@ jobs:
         with:
           working-directory: cmd/govtx
 
+      # arrow/ is a module of its own too, with arrow-go. Its go.work makes it build against this
+      # checkout. Its gates (no cgo, modules, coverage, race) run in make check.
+      - name: arrow/ builds and is linted
+        if: matrix.lint
+        run: |
+          go -C arrow mod tidy -diff
+          go -C arrow vet ./...
+
+      - name: Lint arrow
+        if: matrix.lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          working-directory: arrow
+
       # No cgo, standard library only, 100% coverage, race detector.
       - name: Gates
         run: make check

@@ -1,7 +1,7 @@
-.PHONY: site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
+.PHONY: arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
 
 # Every blocking gate. CI runs this, run it before every push.
-check: nocgo deps cover race
+check: nocgo deps cover race arrow-check
 
 test:
 	CGO_ENABLED=0 go test ./...
@@ -29,11 +29,41 @@ deps:
 	if [ -n "$$out" ]; then echo "modules not allowed:"; echo "$$out"; exit 1; fi; \
 	echo "deps: ok"
 
+# The gates of arrow/, a module of its own (see arrow/go.work): the same rules as the root, with
+# the pure Go packages of arrow-go allowed.
+arrow-check: arrow-nocgo arrow-deps arrow-cover arrow-race
+
+arrow-nocgo:
+	@out="$$(CGO_ENABLED=1 go -C arrow list -deps -f '{{if and (not .Standard) .CgoFiles}}{{.ImportPath}}{{end}}' ./...)"; \
+	if [ -n "$$out" ]; then echo "cgo found in:"; echo "$$out"; exit 1; fi; \
+	echo "arrow-nocgo: ok"
+
+# The modules of the packages that are built, tests included (-test: a module imported by a test
+# file is checked too), not the module graph of arrow-go (about 70 modules, most never linked,
+# which go list -m all would report). Importing arrow-go's extensions package would add
+# parquet/variant and its compression modules: this gate is what stops it. Adding a module here
+# is Florent's decision, then this list changes.
+ARROW_ALLOWED = github.com/fclairamb/vortex-go/arrow github.com/fclairamb/vortex-go github.com/klauspost/compress \
+	github.com/apache/arrow-go/v18 github.com/goccy/go-json github.com/google/flatbuffers \
+	github.com/zeebo/xxh3 golang.org/x/exp golang.org/x/sys
+arrow-deps:
+	@out="$$(go -C arrow list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v '^$$' | grep -v -x $(foreach m,$(ARROW_ALLOWED),-e $(m)) || true)"; \
+	if [ -n "$$out" ]; then echo "modules not allowed:"; echo "$$out"; exit 1; fi; \
+	echo "arrow-deps: ok"
+
+arrow-cover:
+	CGO_ENABLED=0 go -C arrow test -coverpkg=./... -coverprofile=coverage.txt ./...
+	@awk -f scripts/coverage.awk arrow/coverage.txt
+
+arrow-race:
+	go -C arrow test -race ./...
+
 # Rewrites the generated files: the example and the support matrix of README.md, and api.txt
 # (go doc -all). CI runs this, then git diff --exit-code. The output of go doc is only
 # promised stable on one Go release: api.txt is generated with Go 1.27, the other legs skip it.
 api:
 	go generate ./...
+	go -C arrow generate ./...
 
 lint:
 	golangci-lint run ./...
@@ -53,6 +83,8 @@ ORACLE = uv run --with vortex-data==$$(cat .vortex-version) --with pyarrow pytho
 oracle:
 	$(ORACLE) tools/oracle/genfixtures.py
 	find testdata/fixtures/$$(cat .vortex-version) testdata/fixtures/compat -name '*.vortex' | sort | xargs $(ORACLE) tools/oracle/oracle.py expected
+	mkdir -p testdata/arrow
+	find testdata/fixtures/$$(cat .vortex-version) testdata/fixtures/compat -name '*.vortex' | sort | xargs $(ORACLE) tools/oracle/oracle.py arrow-schemas testdata/arrow/$$(cat .vortex-version).schemas.json
 
 # The 2 million rows file of the peak memory test, in .cache/ (not committed). Needs uv.
 bigfile:

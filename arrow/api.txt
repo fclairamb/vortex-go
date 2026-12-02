@@ -1,0 +1,53 @@
+package vortexarrow // import "github.com/fclairamb/vortex-go/arrow"
+
+Package vortexarrow converts between Vortex and Apache Arrow: the types of a
+schema, in both directions. Import it under its name, the last element of the
+path being "arrow":
+
+    import vortexarrow "github.com/fclairamb/vortex-go/arrow"
+
+A Vortex type with no Arrow equivalent, and an Arrow type with no Vortex
+equivalent, is an error naming the field, never a silent conversion. The module
+has no cgo and imports only the pure Go packages of arrow-go, not its extensions
+package.
+
+FUNCTIONS
+
+func FromArrowField(f arrow.Field) (vortex.Type, error)
+    FromArrowField returns the Vortex type of an Arrow field: it is nullable
+    when the field is. The dictionary and run-end encoded types give the type of
+    their values.
+
+func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
+    FromArrowSchema returns the Vortex schema of an Arrow schema. A type with no
+    Vortex equivalent is an error that names the field and the type.
+
+func ToArrowField(name string, t vortex.Type, o TypeOptions) (arrow.Field, error)
+    ToArrowField returns the Arrow field of a Vortex type: its nullability is
+    the one of the type.
+
+func ToArrowSchema(s *vortex.Schema, o TypeOptions) (*arrow.Schema, error)
+    ToArrowSchema returns the Arrow schema of a Vortex schema. A type with no
+    Arrow equivalent is an error that names the field.
+
+func UUIDType() arrow.ExtensionType
+    UUIDType returns the Arrow extension type "arrow.uuid", with a storage of
+    fixed_size_binary(16), which a Vortex uuid maps to. To build a schema by
+    hand.
+
+func VariantType() arrow.ExtensionType
+    VariantType returns the Arrow extension type "arrow.parquet.variant",
+    with a storage of struct<metadata: binary, value: binary>, which a Vortex
+    variant maps to. To build a schema by hand.
+
+
+TYPES
+
+type TypeOptions struct {
+	// ViewTypes maps utf8 and binary to string_view and binary_view, as the reference does,
+	// instead of string and binary.
+	ViewTypes bool
+}
+    TypeOptions are the options of the mapping, shared by the reader and the
+    writer.
+
