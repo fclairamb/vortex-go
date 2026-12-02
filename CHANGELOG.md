@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.0](https://github.com/fclairamb/vortex-go/compare/v0.3.0...v0.4.0) (2026-12-02)
+
+
+### Features
+
+* **arrow:** an Apache Arrow adapter in its own module ([#103](https://github.com/fclairamb/vortex-go/issues/103)) ([aed78ba](https://github.com/fclairamb/vortex-go/commit/aed78ba56b08c9483f602900fc88a9f219413b0d))
+
+
+### Performance Improvements
+
+* fast path for the filter of an And and for comparisons of floats ([#102](https://github.com/fclairamb/vortex-go/issues/102)) ([70d5fb0](https://github.com/fclairamb/vortex-go/commit/70d5fb0fb48ef506967c3708b2079d00710e8909))
+
 ## [0.3.0](https://github.com/fclairamb/vortex-go/compare/v0.2.1...v0.3.0) (2026-12-01)
 
 
