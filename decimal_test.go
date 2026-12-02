@@ -1,6 +1,7 @@
 package vortex
 
 import (
+	"encoding/binary"
 	"errors"
 	"math/big"
 	"testing"
@@ -148,6 +149,50 @@ func TestDecimalAllocs(t *testing.T) {
 	})
 	if allocs != 0 {
 		t.Errorf("%v allocations", allocs)
+	}
+	_ = sink
+}
+
+func TestDecimalWords(t *testing.T) {
+	pow := func(n uint) *big.Int { return new(big.Int).Lsh(big.NewInt(1), n) }
+	one := big.NewInt(1)
+	values := []*big.Int{
+		big.NewInt(0), big.NewInt(1), big.NewInt(-1), big.NewInt(1<<63 - 1), big.NewInt(-1 << 63),
+		new(big.Int).Sub(pow(127), one), new(big.Int).Neg(pow(127)),
+		new(big.Int).Sub(pow(255), one), new(big.Int).Neg(pow(255)),
+	}
+	for _, v := range values {
+		d, err := DecimalFromBig(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if DecimalFromWords(d.Words()) != d {
+			t.Errorf("round trip of %v", v)
+		}
+	}
+	if w := DecimalFromInt64(-1).Words(); w != [4]uint64{^uint64(0), ^uint64(0), ^uint64(0), ^uint64(0)} {
+		t.Fatalf("-1 words %v", w)
+	}
+	// a decimal128 from (lo, hi), sign-extended as the doc says
+	for _, v := range values[:7] {
+		var be [16]byte
+		u := new(big.Int).Set(v)
+		if u.Sign() < 0 {
+			u.Add(u, pow(128))
+		}
+		u.FillBytes(be[:])
+		hi, lo := binary.BigEndian.Uint64(be[:8]), binary.BigEndian.Uint64(be[8:])
+		s := uint64(int64(hi) >> 63)
+		want, _ := DecimalFromBig(v)
+		if got := DecimalFromWords([4]uint64{lo, hi, s, s}); got != want {
+			t.Errorf("decimal128 of %v: %v", v, got.Words())
+		}
+	}
+	d := DecimalFromInt64(5)
+	var w [4]uint64
+	var sink Decimal
+	if n := testing.AllocsPerRun(100, func() { w = d.Words(); sink = DecimalFromWords(w) }); n != 0 {
+		t.Fatalf("%v allocations", n)
 	}
 	_ = sink
 }

@@ -93,7 +93,7 @@ interop:
 	mkdir -p $(INTEROP)
 	INTEROP_DIR=$(CURDIR)/$(INTEROP) go test -tags interop -run '^(TestInterop|TestInteropEditions|TestInteropRows|TestInteropVariants|TestInteropMetadata|TestInteropDBBat|TestSizeRatios)$$' -count=1 .
 	$(ORACLE) tools/oracle/oracle.py check $(INTEROP)
-	for m in default compact none; do \
+	for m in default compact none bytes; do \
 		(cd tools/variantjson && cargo run --release -q -- ../../$(INTEROP)/variants_$$m.vortex) | diff - $(INTEROP)/variants_$$m.jsonl || exit 1; \
 	done
 	for d in . core_2025_05_0; do \

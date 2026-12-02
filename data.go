@@ -111,6 +111,26 @@ func OfVariants(vals []any) Data {
 	return Data{&body{kind: dVars, n: len(vals), vars: vals, nulls: nulls}}
 }
 
+// OfVariantBytes is the values of a Variant column given in the Parquet Variant encoding: one
+// metadata and one value per row, both nil for a null row. Write checks each pair, the
+// metadata must parse and the value decode against it, and returns an error naming the row
+// otherwise. The bytes are written as they are.
+func OfVariantBytes(metadata, value [][]byte) Data {
+	var nulls []bool
+	for i, m := range metadata {
+		if m == nil && i < len(value) && value[i] == nil {
+			if nulls == nil {
+				nulls = make([]bool, len(metadata))
+			}
+			nulls[i] = true
+		}
+	}
+	if value == nil {
+		value = [][]byte{}
+	}
+	return Data{&body{kind: dVars, n: len(metadata), bins: metadata, vbins: value, nulls: nulls}}
+}
+
 // OfNulls is a column of the null type: n rows, all null.
 func OfNulls(n int) Data { return Data{&body{kind: dNull, n: n}} }
 
