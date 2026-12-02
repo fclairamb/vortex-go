@@ -116,9 +116,10 @@ func (u *unit) release() {
 
 // ioBuf is the buffer of a read, shared by the units it holds.
 type ioBuf struct {
-	pool *bufPool
-	b    []byte
-	refs atomic.Int32
+	pool  *bufPool
+	b     []byte
+	stamp uint64 // the epoch of the array pool when the buffer was handed out, see array.Hold
+	refs  atomic.Int32
 }
 
 func (b *ioBuf) release() {
@@ -130,8 +131,9 @@ func (b *ioBuf) release() {
 // bufPool is the buffers of a scan. A buffer goes back to it when every unit it holds is done
 // and the consumer has moved to the next batch.
 type bufPool struct {
-	free []*ioBuf
-	mu   sync.Mutex
+	arrays *array.Pool // whose Holds keep the buffers too: an array may be a view of a read
+	free   []*ioBuf
+	mu     sync.Mutex
 }
 
 // get returns a buffer of n bytes, shared by refs units.
@@ -147,11 +149,20 @@ func (p *bufPool) get(n int, refs int32) *ioBuf {
 		b = &ioBuf{pool: p, b: make([]byte, n)}
 	}
 	b.b = b.b[:n]
+	b.stamp = p.arrays.Stamp()
 	b.refs.Store(refs)
 	return b
 }
 
+// put gives a buffer back, or to the Hold of a kept batch that may read it.
 func (p *bufPool) put(b *ioBuf) {
+	if p.arrays.Park(b.stamp, func() { p.free1(b) }) {
+		return
+	}
+	p.free1(b)
+}
+
+func (p *bufPool) free1(b *ioBuf) {
 	p.mu.Lock()
 	p.free = append(p.free, b)
 	p.mu.Unlock()
@@ -171,7 +182,9 @@ func (f *File) takeMem() *scanMem {
 	if m, ok := f.mem.Get().(*scanMem); ok {
 		return m
 	}
-	return new(scanMem)
+	m := new(scanMem)
+	m.bufs.arrays = &m.arrays
+	return m
 }
 
 // putMem keeps the memory of a scan that ended for the next one, the batch the scan ended on

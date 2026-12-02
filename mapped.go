@@ -44,6 +44,14 @@ func (m *mapped) begin() bool {
 	return true
 }
 
+// retain records a reader of the memory while one already holds it: a batch kept past the
+// scan that read it.
+func (m *mapped) retain() {
+	m.mu.Lock()
+	m.scans++
+	m.mu.Unlock()
+}
+
 // end records that a scan is over, and gives the memory back when it was the last one of a
 // closed file.
 func (m *mapped) end() {

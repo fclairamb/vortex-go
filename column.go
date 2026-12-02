@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"reflect"
 	"slices"
+	"sync"
 
 	"github.com/fclairamb/vortex-go/internal/array"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
@@ -16,10 +17,47 @@ type Number interface {
 }
 
 // Batch is a group of rows of the columns of a scan. It and its columns are valid for one
-// iteration of the loop.
+// iteration of the loop, or until the release of Keep.
 type Batch struct {
-	cols []*Column
-	n    int
+	cols   []*Column
+	pool   *array.Pool // the buffers of the scan
+	mapped *mapped     // the memory of a mapped file, nil otherwise
+	n      int
+	kept   bool // Keep detached the batch from the scan, which no longer reuses it
+}
+
+// Keep extends the life of the memory of the batch past the loop iteration: the batch, its
+// columns, and the slices that Values, Bytes, Bits, Ranges, FixedBytes and Validity return for
+// them, stay valid until release is called. The scan goes on: the next batch is decoded into
+// other memory. Keep must be called during the iteration that returns the batch.
+//
+// release may be called from any goroutine; a second call does nothing. Until then, the
+// memory of the batch is out of the scan's reuse: a consumer that keeps every batch allocates
+// as much as one that copies them, without the copies. With a file of OpenMapped, the mapping
+// stays until the last kept batch is released, even past Close.
+func (b *Batch) Keep() (release func()) {
+	hold := b.pool.Keep()
+	m := b.mapped
+	if m != nil {
+		m.retain()
+	}
+	if !b.kept { // the scanner reuses its headers: the batch takes copies of them
+		b.kept = true
+		cols := make([]*Column, len(b.cols))
+		for i, c := range b.cols {
+			cols[i] = &Column{arr: c.arr.Clone(), typ: c.typ}
+		}
+		b.cols = cols
+	}
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			hold.Drop()
+			if m != nil {
+				m.end()
+			}
+		})
+	}
 }
 
 // Len is the number of rows of the batch.

@@ -80,6 +80,41 @@ func (a *Array) Null(i int) bool {
 	return a.Validity != nil && !a.Validity.Get(i)
 }
 
+// Clone returns a copy of the headers of a, and of the arrays it points to, sharing their
+// buffers: a reader that reuses its headers from one batch to the next does not change it.
+// The clone of nil is nil.
+func (a *Array) Clone() *Array {
+	if a == nil {
+		return nil
+	}
+	c := *a
+	if a.Validity != nil {
+		v := *a.Validity
+		c.Validity = &v
+	}
+	c.Elems = a.Elems.Clone()
+	c.Fields = cloneAll(a.Fields)
+	if a.Var != nil {
+		v := *a.Var
+		v.Metadata, v.Value, v.Typed = v.Metadata.Clone(), v.Value.Clone(), v.Typed.Clone()
+		v.Core, v.Shredded, v.Parts = v.Core.Clone(), v.Shredded.Clone(), cloneAll(v.Parts)
+		c.Var = &v
+	}
+	return &c
+}
+
+// cloneAll clones each array of as.
+func cloneAll(as []*Array) []*Array {
+	if as == nil {
+		return nil
+	}
+	out := make([]*Array, len(as))
+	for i, a := range as {
+		out[i] = a.Clone()
+	}
+	return out
+}
+
 // Slice returns the n rows from row off, sharing the memory.
 func (a *Array) Slice(off, n int) *Array { return a.SliceInto(new(Array), off, n) }
 

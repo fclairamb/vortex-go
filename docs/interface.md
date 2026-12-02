@@ -253,8 +253,23 @@ it is out of scope.
 - **Memory.** A batch and its views are valid for one loop iteration. Use `slices.Clone`
   to keep values. The memory goes back to the pool when the loop ends, the last batch
   included, and the next scan of the file works in it: a value read after its iteration can
-  give the data of another scan. A view never points into the file, so a stale view gives
-  wrong data, never a crash.
+  give the data of another scan. A view of a file of `Open` or `OpenFile` never points into
+  the file, so a stale view gives wrong data, never a crash.
+- **Keeping a batch without a copy.** `b.Keep()`, called during the iteration, returns a
+  `release func()`: until it is called, the batch, its columns and their views (`Values`,
+  `Bytes`, `Bits`, `Ranges`, `FixedBytes`, `Validity`) stay valid, and the scan goes on in
+  other memory. `release` may be called from any goroutine, and a second call does nothing.
+  The memory of a kept batch is out of the scan's reuse until then: keeping every batch
+  allocates as much as copying them, without the copies. A kept batch of `OpenMapped` holds
+  the mapping, past `Close`. It is per batch, not a scan option: a consumer that keeps
+  nothing pays nothing. The Arrow adapter is its user: its records wrap the buffers of the
+  batch (see below). Under it, a Keep covers every buffer the scan handed out before it
+  (an epoch, not a list of buffers): a buffer given back while a Keep that covers it lives
+  waits for its release in place of being reused.
+- **Bulk accessors.** `Validity()` and `Bits()` give the validity and the values of a bool
+  column as a bitmap and the bit offset of row 0; `Ranges()` the bytes of a utf8 or binary
+  column and the range of each row; `FixedBytes()` the values of a decimal (at the width the
+  file stores it) or a UUID. Views, like `Values`.
 - **Row structs.**
   - `string` copies and is always safe. The strings of a field share one block per batch
     (one allocation, not one per row), a copy owned by the garbage collector, never the
