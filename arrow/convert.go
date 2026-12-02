@@ -145,6 +145,20 @@ func (x src) validity(a memory.Allocator) (*memory.Buffer, int) {
 	if !x.nullable {
 		return nil, 0
 	}
+	if x.s.idx == nil { // a range of rows: the bitmap is copied as a block
+		bits, off, ok := x.c.Validity()
+		if !ok {
+			return nil, 0
+		}
+		off += x.s.off
+		if nulls = x.s.n - bitutil.CountSetBits(bits, off, x.s.n); nulls == 0 {
+			return nil, 0
+		}
+		buf = memory.NewResizableBuffer(a)
+		buf.Resize(int(bitutil.BytesForBits(int64(x.s.n))))
+		bitutil.CopyBitmap(bits, off, x.s.n, buf.Bytes(), 0)
+		return buf, nulls
+	}
 	for j := range x.s.n {
 		if !x.c.Null(x.row(j)) {
 			continue
@@ -188,6 +202,10 @@ func prim[T vortex.Number](tr traits[T]) kernel {
 // decimal copies the two (decimal128) or four (decimal256) words of each value.
 func decimal(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 	w := dt.(arrow.DecimalType).BitWidth() / 64
+	if data, width := x.c.FixedBytes(); width == 8*w && x.s.idx == nil { // stored as Arrow stores it
+		copy(o.alloc(a, width*x.s.n).Bytes(), data[x.s.off*width:(x.s.off+x.s.n)*width])
+		return nil
+	}
 	out := arrow.Uint64Traits.CastFromBytes(o.alloc(a, 8*w*x.s.n).Bytes())
 	for j := range x.s.n {
 		if x.null(j) {
@@ -201,6 +219,11 @@ func decimal(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 
 func boolean(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 	out := o.alloc(a, int(bitutil.BytesForBits(int64(x.s.n)))).Bytes()
+	if x.s.idx == nil { // the value of a null row is unspecified in Arrow too
+		bits, off := x.c.Bits()
+		bitutil.CopyBitmap(bits, off+x.s.off, x.s.n, out, 0)
+		return nil
+	}
 	memory.Set(out, 0)
 	for j := range x.s.n {
 		if !x.null(j) && x.c.Bool(x.row(j)) {
@@ -212,22 +235,23 @@ func boolean(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 
 // varlen copies a utf8 or binary column: 32-bit offsets, then the bytes.
 func varlen(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
+	data, starts, ends := x.c.Ranges()
 	offs := arrow.Int32Traits.CastFromBytes(o.alloc(a, 4*(x.s.n+1)).Bytes())
 	total := 0
 	for j := range x.s.n {
 		offs[j] = int32(total)
-		if !x.null(j) {
-			total += len(x.c.Bytes(x.row(j)))
-			if err := checkOffset(total); err != nil {
-				return err
-			}
+		if r := x.row(j); !x.null(j) {
+			total += ends[r] - starts[r]
 		}
 	}
+	if err := checkOffset(total); err != nil {
+		return err
+	}
 	offs[x.s.n] = int32(total)
-	data := o.alloc(a, total).Bytes()
+	out := o.alloc(a, total).Bytes()
 	for j := range x.s.n {
-		if !x.null(j) {
-			copy(data[offs[j]:], x.c.Bytes(x.row(j)))
+		if r := x.row(j); !x.null(j) {
+			copy(out[offs[j]:], data[starts[r]:ends[r]])
 		}
 	}
 	return nil
@@ -275,6 +299,11 @@ func view(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 func fixedBinary(a memory.Allocator, x src, dt arrow.DataType, o *owner) error {
 	w := dt.(*arrow.FixedSizeBinaryType).ByteWidth
 	out := o.alloc(a, w*x.s.n).Bytes()
+	if x.s.idx == nil {
+		data, _ := x.c.FixedBytes()
+		copy(out, data[x.s.off*w:(x.s.off+x.s.n)*w])
+		return nil
+	}
 	for j := range x.s.n {
 		if !x.null(j) {
 			copy(out[j*w:(j+1)*w], x.c.Bytes(x.row(j)))

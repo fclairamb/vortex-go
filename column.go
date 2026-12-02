@@ -90,6 +90,57 @@ func (c *Column) Bytes(i int) []byte {
 // uuidSize is the number of bytes of a UUID.
 const uuidSize = 16
 
+// Validity returns the validity of the column as a bitmap, least significant bit first: row i
+// is valid when bit off+i of bits is set. ok is false, and bits nil, when every row is valid.
+// The bitmap is a view, valid like the batch, except for a column of the Null type, whose rows
+// are all null: bits is then a bitmap of zeros, allocated.
+func (c *Column) Validity() (bits []byte, off int, ok bool) {
+	a := c.arr
+	if a.Type.Kind == array.Null {
+		return make([]byte, (a.Len+7)/8), 0, true
+	}
+	if a.Validity == nil {
+		return nil, 0, false
+	}
+	return a.Validity.Bytes, a.Validity.Off, true
+}
+
+// Bits returns the values of a Bool column as a bitmap, least significant bit first: row i is
+// true when bit off+i of bits is set. The value of a null row is unspecified. The bitmap is a
+// view, valid like the batch. It panics when the column is of another type.
+func (c *Column) Bits() (bits []byte, off int) {
+	if c.arr.Type.Kind != array.Bool {
+		panic(fmt.Sprintf("vortex: Bits on a column of type %s", c.typ))
+	}
+	return c.arr.Bits.Bytes, c.arr.Bits.Off
+}
+
+// Ranges returns the bytes of a Utf8 or Binary column and, for each row, the range of them that
+// holds it: row i is data[starts[i]:ends[i]]. Ranges may overlap and come in any order, and the
+// range of a null row is unspecified. The three slices are views, valid like the batch. It
+// panics when the column is of another type.
+func (c *Column) Ranges() (data []byte, starts, ends []int) {
+	if k := c.typ.kind; k != Utf8 && k != Binary {
+		panic(fmt.Sprintf("vortex: Ranges on a column of type %s", c.typ))
+	}
+	return c.arr.Data, c.arr.Starts[:c.arr.Len], c.arr.Ends[:c.arr.Len]
+}
+
+// FixedBytes returns the values of a Decimal or a UUID column, width bytes each: row i is
+// data[i*width:(i+1)*width]. A decimal is the unscaled value in little-endian two's complement,
+// at the width the file stores it at (1, 2, 4, 8, 16 or 32 bytes); a UUID is its 16 bytes. The
+// value of a null row is unspecified. data is a view, valid like the batch. It panics when the
+// column is of another type.
+func (c *Column) FixedBytes() (data []byte, width int) {
+	switch c.typ.kind {
+	case KindDecimal:
+		return c.arr.Data[:c.arr.Len*c.arr.Width], c.arr.Width
+	case UUID:
+		return c.arr.Elems.Data[:c.arr.Len*uuidSize], uuidSize
+	}
+	panic(fmt.Sprintf("vortex: FixedBytes on a column of type %s", c.typ))
+}
+
 // Decimal returns the unscaled value of row i of a Decimal column, whatever its precision
 // and the width it is stored at. It panics when the column is of another type, and when i
 // is out of range.
