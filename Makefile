@@ -61,6 +61,9 @@ arrow-race:
 
 # The cost of the copy: NewRecordReader against the column scan, on the file the root benchmarks
 # generate (made first here). Not part of check. Compare two runs with benchstat.
+# The numbers of docs/benchmarks.md (Arrow adapter) were measured with 1,000,000 rows.
+VORTEX_BENCH_ROWS ?= 1000000
+export VORTEX_BENCH_ROWS
 arrow-bench:
 	go test -run '^$$' -bench Scan3of16 -benchtime 1x .
 	go -C arrow test -run '^$$' -bench . -benchmem -count $(BENCH_COUNT) ./...

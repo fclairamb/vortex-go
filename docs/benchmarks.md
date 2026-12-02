@@ -162,9 +162,9 @@ When the Rust crate moves, `tools/bench-rust/Cargo.toml` and `.vortex-version` m
 batch's buffers (zero copy) deserves a core API: the threshold is a copy that adds more than 25%
 to the scan time of the 3-column or full scan, or allocates more than twice the scan's bytes.
 
-Apple M2 Pro, Go 1.27.4, commit 9b19139 plus the benchmark, 1,000,000 rows, `-benchmem
--count 6`, median of the runs (the spread is 2% to 21%; benchstat was not run, it needs the
-network):
+Apple M2 Pro, Go 1.27.4, commit f6af32e, 1,000,000 rows (`make arrow-bench` sets `VORTEX_BENCH_ROWS=1000000`), `-benchmem
+-count 6`, median of the runs, compared with benchstat (n=6 each, p=0.002 for every difference
+but the filtered scan time, p=0.093, which is noise; the spread is 2% to 18%):
 
 | Case | Column scan | Record reader | Time | Bytes | Allocs |
 |---|---|---|---|---|---|
@@ -174,7 +174,8 @@ network):
 
 The copy costs +222% and +180% of the scan time on the full and the 3-column scans, and
 allocates far more than twice its bytes: the threshold is exceeded, and the zero-copy follow-up
-is worth a core API (decision in [goals.md](goals.md#decisions-taken)). The filtered scan is
+is worth a core API (decision in [goals.md](goals.md#decisions-taken), follow-up
+[#105](https://github.com/fclairamb/vortex-go/issues/105)). The filtered scan is
 dominated by the cost of a record per batch.
 
 ## One encoder and one decoder per encoding

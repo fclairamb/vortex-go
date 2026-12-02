@@ -200,4 +200,10 @@ Coverage does not prove correctness. Goal 2 does. Coverage proves there is no co
   time of the 3-column or full scan, or twice its bytes). Measured on an Apple M2 Pro, Go 1.27, 1M
   rows, median of 6 runs (docs/benchmarks.md, "Arrow adapter"): the copy costs +222% of the time
   on the full scan and +180% on the 3-column scan, and allocates 41 and 109 times the bytes. The
-  filtered scan (1% of the rows) is within noise (+7%). The threshold is exceeded.
+  filtered scan (1% of the rows) is within noise (+7%). The threshold is exceeded. The follow-up
+  is filed as [#105](https://github.com/fclairamb/vortex-go/issues/105).
+- **Arrow adapter conventions** (autopilot: recommended answers). The package is named
+  `vortexarrow` (the directory is `arrow/`, the name avoids shadowing arrow-go's `arrow`).
+  Strings and binary read as `utf8` and `binary` by default, and as the view types
+  (`string_view`, `binary_view`) with the `ViewTypes` option. The Arrow schema metadata is not
+  written into the Vortex file automatically: the caller asks for it.
