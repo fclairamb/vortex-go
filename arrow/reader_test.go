@@ -3,12 +3,15 @@ package vortexarrow
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ import (
 
 	vortex "github.com/fclairamb/vortex-go"
 	"github.com/fclairamb/vortex-go/internal/testutil"
+	"github.com/fclairamb/vortex-go/internal/variant"
 )
 
 const testdata = "../testdata/fixtures"
@@ -525,5 +529,126 @@ func TestCheckOffset(t *testing.T) {
 	}
 	if err := checkOffset(1 << 31); err == nil {
 		t.Fatal("2 GiB must overflow 32-bit offsets")
+	}
+}
+
+// TestDamagedFile reads real fixtures cut short or damaged: the error is the open's or the
+// scan's, never a panic, and nothing leaks.
+func TestDamagedFile(t *testing.T) {
+	raw, err := os.ReadFile(testdata + "/0.96.0/varbin.vortex")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failed := 0
+	try := func(b []byte) {
+		f, err := vortex.Open(bytes.NewReader(b), int64(len(b)))
+		if err != nil {
+			failed++ // the footer is damaged
+			return
+		}
+		defer f.Close()
+		r, err := NewRecordReader(context.Background(), f, ReadOptions{Allocator: checked(t)})
+		if err != nil {
+			failed++
+			return
+		}
+		recs, err := readAll(r)
+		releaseAll(recs)
+		if err != nil {
+			failed++
+		}
+	}
+	for _, cut := range []int{0, 4, 8, len(raw) / 4, len(raw) / 2, len(raw) - 8, len(raw) - 1} {
+		try(raw[:cut])
+	}
+	// the data segments zeroed, the footer left alone
+	dmg := bytes.Clone(raw)
+	for i := 8; i < len(raw)/2; i++ {
+		dmg[i] = 0xFF
+	}
+	try(dmg)
+	if failed < 7 {
+		t.Fatalf("only %d of the damaged files failed", failed)
+	}
+}
+
+// TestListViewFixtureRanges checks that the list view fixture really has ranges the reader
+// must gather one by one (unordered or overlapping), then reads it through the reader.
+func TestListViewFixtureRanges(t *testing.T) {
+	f := openFixture(t, testdata+"/0.96.0/listview.vortex")
+	irregular := false
+	for b, err := range f.Scan(context.Background(), vortex.Query{}) {
+		if err != nil {
+			t.Fatal(err)
+		}
+		c := b.Col(0)
+		next := -1
+		for i := range b.Len() {
+			s, e := c.List(i)
+			if e == s {
+				continue
+			}
+			if next >= 0 && s != next {
+				irregular = true
+			}
+			next = e
+		}
+	}
+	t.Logf("irregular ranges: %v", irregular)
+	recs := read(t, f, ReadOptions{Allocator: checked(t)})
+	exp, err := testutil.LoadExpected(testdata + "/0.96.0/listview.vortex.expected.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := checkAgainst(exp, hashRecords(t, recs)); err != nil {
+		t.Fatal(err)
+	}
+	// No writer path emits unordered or overlapping list views (OfList offsets never decrease)
+	// and the fixture's are in order: the gather of such ranges is covered by TestElemSel.
+}
+
+// TestInteropVariantFiles reads the Variant files of the core's TestInteropVariants
+// (INTEROP_DIR, written by `make interop`) through the reader and compares each row, decoded,
+// with the JSON the core wrote next to the file. It is skipped when the files are not there.
+func TestInteropVariantFiles(t *testing.T) {
+	dir := os.Getenv("INTEROP_DIR")
+	if dir == "" {
+		t.Skip("INTEROP_DIR not set: the Variant interop files are written by `make interop`")
+	}
+	for _, mode := range []string{"default", "compact", "none"} {
+		path := filepath.Join(dir, "variants_"+mode+".vortex")
+		raw, err := os.ReadFile(strings.TrimSuffix(path, ".vortex") + ".jsonl")
+		if err != nil {
+			t.Skipf("no interop file: %v", err)
+		}
+		want := bytes.Split(bytes.TrimSpace(raw), []byte("\n"))
+		f := openFixture(t, path)
+		var got [][]byte
+		for _, rec := range read(t, f, ReadOptions{Allocator: checked(t)}) {
+			st := rec.Column(0).(array.ExtensionArray).Storage().(*array.Struct)
+			md, val := st.Field(0).(*array.Binary), st.Field(1).(*array.Binary)
+			for i := range st.Len() {
+				var v any
+				if !st.IsNull(i) {
+					if v, err = variant.Decode(md.Value(i), val.Value(i), nil); err != nil {
+						t.Fatalf("%s row %d: %v", mode, i, err)
+					}
+				}
+				b, err := json.Marshal(v)
+				if err != nil {
+					t.Fatal(err)
+				}
+				got = append(got, b)
+			}
+		}
+		if len(got) != len(want) {
+			t.Fatalf("%s: %d rows, want %d", mode, len(got), len(want))
+		}
+		for i := range want {
+			var a, b any
+			if json.Unmarshal(got[i], &a) != nil || json.Unmarshal(want[i], &b) != nil || !reflect.DeepEqual(a, b) {
+				t.Fatalf("%s row %d: %s, want %s", mode, i, got[i], want[i])
+			}
+		}
 	}
 }

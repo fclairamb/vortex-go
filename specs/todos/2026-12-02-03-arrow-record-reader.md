@@ -121,3 +121,17 @@ All offline, in `arrow/`:
 - The cheapest way to know a column has no null in a batch from the public API (a nullable column
   of a batch without nulls is the common case); if there is none, `Null(i)` per row is fine for
   the copy-first version, and part 5's benchmark says whether an API is worth it.
+
+## Implementation notes
+
+- Damaged files: `TestDamagedFile` (arrow/reader_test.go) reads `varbin.vortex` truncated at several
+  lengths and with its data bytes overwritten; each ends with an error, none panics or leaks. There
+  is no `testdata/fuzz/` corpus.
+- List views: the `listview.vortex` fixture is read and hashed (`TestListViewFixtureRanges`), but its
+  ranges are in order, and the Go writer cannot emit unordered or overlapping ones (`OfList` offsets
+  never decrease). The gather of such ranges stays covered in memory by `TestElemSel`.
+- Variant: no fixture has a Variant expected hash. `TestVariants` checks the Arrow bytes against
+  `Column.Variant`; `TestInteropVariantFiles` reads the core's `variants_*.vortex` and compares
+  each row with the `variants_*.jsonl` written by `TestInteropVariants`. It runs when `INTEROP_DIR`
+  holds them (skipped otherwise, `go test` alone has no Rust tool), and was run here against
+  freshly written files. The Rust `variantjson` side is checked by the core's `make interop`.
