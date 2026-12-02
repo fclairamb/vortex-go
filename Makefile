@@ -126,6 +126,9 @@ interop:
 	mkdir -p $(INTEROP)
 	INTEROP_DIR=$(CURDIR)/$(INTEROP) go test -tags interop -run '^(TestInterop|TestInteropEditions|TestInteropRows|TestInteropVariants|TestInteropMetadata|TestInteropDBBat|TestSizeRatios)$$' -count=1 .
 	$(ORACLE) tools/oracle/oracle.py check $(INTEROP)
+	mkdir -p $(INTEROP)/arrow
+	INTEROP_DIR=$(CURDIR)/$(INTEROP)/arrow go -C arrow test -tags interop -run '^TestInteropArrow' -count=1 .
+	$(ORACLE) tools/oracle/oracle.py check $(INTEROP)/arrow
 	for m in default compact none bytes; do \
 		(cd tools/variantjson && cargo run --release -q -- ../../$(INTEROP)/variants_$$m.vortex) | diff - $(INTEROP)/variants_$$m.jsonl || exit 1; \
 	done

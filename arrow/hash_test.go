@@ -80,7 +80,10 @@ func rowBytes(t testing.TB, arr arrow.Array) [][]byte {
 		}
 	default:
 		w := fixedWidth(t, arr)
-		buf := arr.Data().Buffers()[1].Bytes()
+		var buf []byte // an array of no row may have no buffer
+		if b := arr.Data().Buffers()[1]; b != nil {
+			buf = b.Bytes()
+		}
 		base := arr.Data().Offset() * w
 		for i := range out {
 			out[i] = cat(validByte, buf[base+i*w:base+(i+1)*w])

@@ -3,6 +3,9 @@
 //
 //	import vortexarrow "github.com/fclairamb/vortex-go/arrow"
 //
+// NewRecordReader reads a scan as Arrow records, NewWriter and WriteRecords write Arrow records
+// into a Vortex file.
+//
 // A Vortex type with no Arrow equivalent, and an Arrow type with no Vortex equivalent, is an
 // error naming the field, never a silent conversion. The module has no cgo and imports only
 // the pure Go packages of arrow-go, not its extensions package.
