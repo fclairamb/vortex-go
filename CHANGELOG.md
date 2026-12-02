@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0](https://github.com/fclairamb/vortex-go/compare/v0.2.1...v0.3.0) (2026-12-01)
+
+
+### Features
+
+* **govtx:** command line tool to inspect, convert, scan and compare Vortex and Parquet files ([#97](https://github.com/fclairamb/vortex-go/issues/97)) ([ffa2326](https://github.com/fclairamb/vortex-go/commit/ffa2326c6d579a1c5a67d8a44a217831823319ab))
+
 ## [0.2.1](https://github.com/fclairamb/vortex-go/compare/v0.2.0...v0.2.1) (2026-11-28)
 
 
