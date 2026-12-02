@@ -21,6 +21,7 @@ type Pool struct {
 	ints  [classes][][]int
 	// retired is the arenas the scan is done with once its current batch is.
 	retired []*Arena
+	holds   holds
 	mu      sync.Mutex
 }
 
@@ -63,6 +64,7 @@ type Arena struct {
 	ints       [][]int
 	smallBytes [][]byte // the buffers under minPooled, kept for the next decode
 	smallInts  [][]int
+	stamp      uint64 // the epoch of the pool when the arena took its first buffer
 }
 
 // classes is the number of classes of the buffers of a pool, and one more.
@@ -93,6 +95,7 @@ func (a *Arena) Bytes(n int, zero bool) []byte {
 	if a == nil {
 		return alignedBytes(n)
 	}
+	a.begin()
 	if n < minPooled {
 		b := takeSmall(&a.smallBytes, n)
 		if b == nil {
@@ -122,6 +125,7 @@ func (a *Arena) Ints(n int, zero bool) []int {
 	if a == nil {
 		return make([]int, n)
 	}
+	a.begin()
 	if n < minPooled {
 		b := takeSmall(&a.smallInts, n)
 		if b == nil {
@@ -144,6 +148,13 @@ func (a *Arena) Ints(n int, zero bool) []int {
 	}
 	a.ints = append(a.ints, b)
 	return b[:n:n]
+}
+
+// begin stamps an empty arena that takes a buffer.
+func (a *Arena) begin() {
+	if len(a.bytes)+len(a.ints) == 0 {
+		a.stamp = a.pool.Stamp()
+	}
 }
 
 // takeFree removes a buffer of class c, or else of the class above, from the buffers of a pool,
@@ -191,6 +202,13 @@ func (a *Arena) Release() {
 // arena, for its next decode, the others go to the pool.
 func (a *Arena) release() {
 	p := a.pool
+	if p.Holding() { // without the closure otherwise, which would allocate
+		bytes, ints := a.bytes, a.ints
+		if p.Park(a.stamp, func() { p.give(bytes, ints) }) { // a kept batch may read them
+			a.bytes, a.ints = nil, nil
+			return
+		}
+	}
 	for _, b := range a.bytes {
 		if cap(b) < minPooled {
 			a.smallBytes = append(a.smallBytes, b)
@@ -210,4 +228,23 @@ func (a *Arena) release() {
 	clear(a.bytes)
 	clear(a.ints)
 	a.bytes, a.ints = a.bytes[:0], a.ints[:0]
+}
+
+// give puts the buffers of an arena that a Hold parked back in the pool: the small ones go
+// with the collector, their arena having gone on without them.
+func (p *Pool) give(bytes [][]byte, ints [][]int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	for _, b := range bytes {
+		if cap(b) >= minPooled {
+			c, _ := class(cap(b))
+			p.bytes[c] = append(p.bytes[c], b)
+		}
+	}
+	for _, b := range ints {
+		if cap(b) >= minPooled {
+			c, _ := class(cap(b))
+			p.ints[c] = append(p.ints[c], b)
+		}
+	}
 }

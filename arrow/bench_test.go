@@ -71,30 +71,44 @@ func BenchmarkColumnScan(b *testing.B) {
 }
 
 // BenchmarkRecordReader is the adapter: NewRecordReader on the same scans, each record
-// released, and one value of every column read so that nothing is optimized away.
+// released, and one value of every column read so that nothing is optimized away. The
+// "-views" cases read the strings as string_view (TypeOptions.ViewTypes).
 func BenchmarkRecordReader(b *testing.B) {
 	f := benchOpen(b)
-	for _, c := range benchCases {
-		b.Run(c.name, func(b *testing.B) {
-			b.ReportAllocs()
-			ctx := context.Background()
-			for b.Loop() {
-				r, err := vortexarrow.NewRecordReader(ctx, f, vortexarrow.ReadOptions{Query: c.query, Columns: c.cols})
-				if err != nil {
-					b.Fatal(err)
-				}
-				var rows int64
-				for r.Next() {
-					rows += r.RecordBatch().NumRows()
-				}
-				if err := r.Err(); err != nil {
-					b.Fatal(err)
-				}
-				r.Release()
-				sink = uint64(rows)
+	for _, views := range []bool{false, true} {
+		for _, c := range benchCases {
+			name := c.name
+			if views {
+				name += "-views"
 			}
-		})
+			o := vortexarrow.ReadOptions{Query: c.query, Columns: c.cols, Types: vortexarrow.TypeOptions{ViewTypes: views}}
+			benchRecordReader(b, f, name, o)
+		}
 	}
+}
+
+// benchRecordReader reads every record of the scan of o, each released.
+func benchRecordReader(b *testing.B, f *vortex.File, name string, o vortexarrow.ReadOptions) { //nolint:gocritic // by value, like NewRecordReader
+	b.Helper()
+	b.Run(name, func(b *testing.B) {
+		b.ReportAllocs()
+		ctx := context.Background()
+		for b.Loop() {
+			r, err := vortexarrow.NewRecordReader(ctx, f, o)
+			if err != nil {
+				b.Fatal(err)
+			}
+			var rows int64
+			for r.Next() {
+				rows += r.RecordBatch().NumRows()
+			}
+			if err := r.Err(); err != nil {
+				b.Fatal(err)
+			}
+			r.Release()
+			sink = uint64(rows)
+		}
+	})
 }
 
 // sink keeps the results of the loops alive.

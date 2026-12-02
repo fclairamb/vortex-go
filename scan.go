@@ -372,7 +372,8 @@ type scanner struct {
 	picked    []picked
 	picks     []bool // the fields whose array holds the rows kept only
 	ld        *loader
-	batch     Batch
+	batch     *Batch // first, until the consumer keeps it
+	first     Batch
 	batchRows int
 }
 
@@ -384,11 +385,27 @@ func newScanner(f *File, p *scanPlan, ld *loader, batchRows int) *scanner {
 	s := &scanner{f: f, p: p, ld: ld, batchRows: batchRows, arrs: make([]*array.Array, len(f.schema.root.fields)),
 		picks: make([]bool, len(f.schema.root.fields)),
 		sel:   make([]int, 0, batchRows), store: make([]Column, len(p.out)), picked: make([]picked, len(p.out))}
-	s.batch.cols = make([]*Column, len(p.out))
+	s.batch = &s.first
+	s.initBatch()
+	return s
+}
+
+// initBatch points the batch the scanner fills at its columns.
+func (s *scanner) initBatch() {
+	*s.batch = Batch{cols: make([]*Column, len(s.p.out)), pool: s.p.pool, mapped: s.f.mapped}
 	for i := range s.store {
 		s.batch.cols[i] = &s.store[i]
 	}
-	return s
+}
+
+// newBatch makes a new batch to fill when the consumer kept the one before, whose columns and
+// picked rows the scanner no longer reuses.
+func (s *scanner) newBatch() {
+	if s.batch.picked {
+		s.picked = make([]picked, len(s.p.out))
+	}
+	s.batch = new(Batch)
+	s.initBatch()
 }
 
 // check is the error that stops a scan before its next batch: the context's, or a closed file.
@@ -450,10 +467,13 @@ func (s *scanner) step(pos int64) (*Batch, int, error) {
 // fill makes the batch of the returned columns of the arrays read, keeping the rows sel of
 // them when pick is set.
 func (s *scanner) fill(n int, pick bool) *Batch {
-	b := &s.batch
+	if s.batch.kept {
+		s.newBatch()
+	}
+	b := s.batch
 	b.n = n
 	if pick {
-		b.n = len(s.sel)
+		b.n, b.picked = len(s.sel), true
 	}
 	for i, k := range s.p.out {
 		a := s.arrs[k]

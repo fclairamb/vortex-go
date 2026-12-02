@@ -253,8 +253,23 @@ it is out of scope.
 - **Memory.** A batch and its views are valid for one loop iteration. Use `slices.Clone`
   to keep values. The memory goes back to the pool when the loop ends, the last batch
   included, and the next scan of the file works in it: a value read after its iteration can
-  give the data of another scan. A view never points into the file, so a stale view gives
-  wrong data, never a crash.
+  give the data of another scan. A view of a file of `Open` or `OpenFile` never points into
+  the file, so a stale view gives wrong data, never a crash.
+- **Keeping a batch without a copy.** `b.Keep()`, called during the iteration, returns a
+  `release func()`: until it is called, the batch, its columns and their views (`Values`,
+  `Bytes`, `Bits`, `Ranges`, `FixedBytes`, `Validity`) stay valid, and the scan goes on in
+  other memory. `release` may be called from any goroutine, and a second call does nothing.
+  The memory of a kept batch is out of the scan's reuse until then: keeping every batch
+  allocates as much as copying them, without the copies. A kept batch of `OpenMapped` holds
+  the mapping, past `Close`. It is per batch, not a scan option: a consumer that keeps
+  nothing pays nothing. The Arrow adapter is its user: its records wrap the buffers of the
+  batch (see below). Under it, a Keep covers every buffer the scan handed out before it
+  (an epoch, not a list of buffers): a buffer given back while a Keep that covers it lives
+  waits for its release in place of being reused.
+- **Bulk accessors.** `Validity()` and `Bits()` give the validity and the values of a bool
+  column as a bitmap and the bit offset of row 0; `Ranges()` the bytes of a utf8 or binary
+  column and the range of each row; `FixedBytes()` the values of a decimal (at the width the
+  file stores it) or a UUID. Views, like `Values`.
 - **Row structs.**
   - `string` copies and is always safe. The strings of a field share one block per batch
     (one allocation, not one per row), a copy owned by the garbage collector, never the
@@ -335,10 +350,17 @@ Going the other way, large_string, large_binary and the view types give utf8 and
 dictionary and run-end encoded types give the type of their values; any other type, and any
 other extension type, is an error that names the field and wraps `errors.ErrUnsupported`.
 
-**Lifetime.** The values are copied into Arrow buffers of the allocator: a record is reference counted and
-independent of the scan and of the file, which can be closed. It stays valid after the next
-`Next`, until it is released. The reader's last `Release` ends the scan, also when it was not
-read to the end.
+**Lifetime.** A record keeps its batch (`Batch.Keep`) and wraps the buffers whose layout is
+Arrow's: the numbers, dates, times and timestamps, the validity and bool bitmaps that start on
+a byte, the decimals stored at Arrow's width (16 or 32 bytes), the UUIDs, the bytes of strings
+stored in order (and, as views, the bytes of any string column). The others are built in
+buffers of the allocator: the 32-bit offsets of strings and lists, narrower decimals, bitmaps
+at another bit offset, the elements of lists, variants. A record is reference counted and
+independent of the reader and of the file, which can be closed (a mapped file stays mapped
+until its last record is released). It stays valid after the next `Next`, until it is
+released, and its batch goes back to the scan with its last buffer: a record never released
+keeps the memory of its batch. There is no option to copy instead. The reader's last
+`Release` ends the scan, also when it was not read to the end.
 
 **Why a separate module.** arrow-go has about 70 modules in its graph. The core module has one
 dependency and no cgo, and that is a promise. The adapter checks its own gates (`make

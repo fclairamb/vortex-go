@@ -542,6 +542,22 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
   time but 85 % of the objects. With the arena (candidate A): the flatbuffer walk ~48 %,
   close 26 %, the rest the reads.
 
+- Arrow adapter, `BenchmarkRecordReader` (2026-12-02, #105, 1M rows): before, at `7861da6`, the
+  `full` case spent 37 ms a scan in the adapter's code (the profile of the reading goroutine is
+  `convert` only): the strings 25 ms (two passes of `Column.Bytes(i)` per row 6 ms, a
+  `Column.Null(i)` per row 4 ms, the rest the loops and the copy), the bools 6 ms (a `Bool(i)`
+  per row), the validity 3 ms (a `Null(i)` per row), the allocator 3 ms; and 96% of the bytes
+  allocated were the allocator's, 148 MB a scan. Step 0 (`f7a09de`: the bitmaps copied as
+  blocks with `Column.Validity` and `Column.Bits`, the strings from `Column.Ranges` in one pass)
+  took the scan from 99.9 to 60.4 ms without changing the bytes: the per-row loops were about
+  40 ms of the gap. The handover (`12ef853`, records wrapping the buffers of a kept batch) took
+  it to 38.7 ms and 55 MB, by allocating and touching 84 MB less. After it (profiled one commit
+  before `12ef853`, which only reads the validity of the gathered strings as a bitmap), the
+  adapter's code is 14 ms a scan of `full`, all of it the strings: the 32-bit offsets of the 4
+  string columns, and the bytes of those whose ranges are out of order (a dictionary),
+  gathered. The allocator still gives 87% of the bytes, 48 MB a scan; the headers that a kept
+  batch copies, and its picked rows, about 2 MB.
+
 ## Open decisions, waiting on the owner
 
 1. **What `None` promises.** Keeping dictionaries and zone statistics (small files) or dropping

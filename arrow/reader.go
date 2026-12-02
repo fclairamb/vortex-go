@@ -40,9 +40,12 @@ type reader struct {
 
 // NewRecordReader returns a reader of the records of a scan of f, one record a batch, with the
 // Arrow schema of the projected columns. A column that does not exist, or whose type has no
-// Arrow equivalent, is an error here, before any read. The reader copies the values into
-// buffers of the allocator, so a record is valid after the next call to Next, until it is
-// released.
+// Arrow equivalent, is an error here, before any read. A record is valid after the next call
+// to Next, until it is released: it wraps the buffers of its batch that Arrow can read as
+// they are (numbers, dates and times, bitmaps on a byte boundary, decimals stored at Arrow's
+// width, UUIDs, strings stored in order) and holds the batch (vortex.Batch.Keep) until its
+// last release; the others are built in buffers of the allocator. A record not released keeps
+// the memory of its batch from the scan.
 //
 // The scan runs on the goroutine that calls Next. Release the reader, also when it is not
 // read to the end: that stops the scan. The reader is not safe for concurrent use, except
@@ -141,8 +144,11 @@ func (r *reader) Next() bool {
 	return true
 }
 
-// record copies a batch into a record.
+// record makes a record of a batch, which it keeps: the record wraps the buffers of the batch
+// that have the layout of Arrow, and the batch is released with the last of them.
 func (r *reader) record(b *vortex.Batch) (arrow.RecordBatch, error) {
+	sh := newShare(b.Keep())
+	defer sh.done() // the reference of the build: the batch goes now when nothing wraps it
 	cols := make([]arrow.Array, 0, r.schema.NumFields())
 	defer func() {
 		for _, c := range cols {
@@ -150,7 +156,7 @@ func (r *reader) record(b *vortex.Batch) (arrow.RecordBatch, error) {
 		}
 	}()
 	for i, f := range r.schema.Fields() {
-		d, err := convert(r.alloc, b.Col(i), f.Type, sel{n: b.Len()})
+		d, err := convert(r.alloc, sh, b.Col(i), f.Type, sel{n: b.Len()})
 		if err != nil {
 			return nil, fmt.Errorf("column %q: %w", f.Name, err)
 		}

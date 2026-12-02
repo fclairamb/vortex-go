@@ -157,26 +157,39 @@ When the Rust crate moves, `tools/bench-rust/Cargo.toml` and `.vortex-version` m
 `make arrow-bench` runs `arrow/bench_test.go` on the file the root benchmarks generate
 (`.cache/bench/gen16-<rows>.vortex`), with the projections of `bench/cases.json`:
 `BenchmarkColumnScan` is `File.Scan` touching every value through the column API,
-`BenchmarkRecordReader` is `NewRecordReader` with every record released. It is not part of
-`make check`, and it skips without the file. The question it answers is whether handing over a
-batch's buffers (zero copy) deserves a core API: the threshold is a copy that adds more than 25%
-to the scan time of the 3-column or full scan, or allocates more than twice the scan's bytes.
+`BenchmarkRecordReader` is `NewRecordReader` with every record released (the `-views` cases
+read the strings as `string_view`). It is not part of `make check`, and it skips without the
+file. The threshold of #101: the adapter should add less than 25% to the scan time of the
+3-column or full scan, and allocate less than twice the scan's bytes.
 
-Apple M2 Pro, Go 1.27.4, commit f6af32e, 1,000,000 rows (`make arrow-bench` sets `VORTEX_BENCH_ROWS=1000000`), `-benchmem
--count 6`, median of the runs, compared with benchstat (n=6 each, p=0.002 for every difference
-but the filtered scan time, p=0.093, which is noise; the spread is 2% to 18%):
+Apple M2 Pro, Go 1.27.4, 1,000,000 rows (`make arrow-bench` sets `VORTEX_BENCH_ROWS=1000000`),
+`-benchmem`, 6 runs of each build interleaved (base, step 0, handover, one run of each in turn,
+the machine being shared), medians compared with benchstat (p=0.002 for every reader
+difference quoted). Base is `7861da6` (every value copied, per-row calls), step 0 is `f7a09de`
+(bulk accessors, still a copy), handover is `12ef853` (records wrap the buffers of a kept
+batch, #105). The column scan is the same code in the three (no significant difference in a
+second run of 8 interleaved pairs); its base medians are the reference:
 
-| Case | Column scan | Record reader | Time | Bytes | Allocs |
+| Case | Column scan | Base | Step 0 | Handover | Handover / scan |
 |---|---|---|---|---|---|
-| full (16 columns) | 27.3 ms, 3.6 MB | 87.8 ms, 147.9 MB | 3.22x | 41x | 8.6x |
-| 3 of 16 | 4.84 ms, 263 KB | 13.5 ms, 28.6 MB | 2.80x | 109x | 12.6x |
-| filter (1% of the rows) | 1.06 ms, 244 KB | 1.14 ms, 664 KB | 1.07x | 2.7x | 7.6x |
+| full (16 columns) | 27.9 ms, 3.8 MiB | 99.9 ms, 141.7 MiB | 60.4 ms, 138.9 MiB | 38.7 ms, 55.2 MiB | 1.38x time, 14.6x bytes |
+| 3 of 16 | 4.88 ms, 256 KiB | 13.5 ms, 27.2 MiB | 11.7 ms, 27.3 MiB | 8.48 ms, 10.2 MiB | 1.74x time, 41x bytes |
+| filter (1% of the rows) | 1.16 ms, 239 KiB | 1.14 ms, 649 KiB | 1.26 ms, 663 KiB | 1.23 ms, 989 KiB | 1.06x time, 4.1x bytes |
 
-The copy costs +222% and +180% of the scan time on the full and the 3-column scans, and
-allocates far more than twice its bytes: the threshold is exceeded, and the zero-copy follow-up
-is worth a core API (decision in [goals.md](goals.md#decisions-taken), follow-up
-[#105](https://github.com/fclairamb/vortex-go/issues/105)). The filtered scan is
-dominated by the cost of a record per batch.
+Allocations of the handover against the base: 25.4k against 21.4k (full), 5.1k against 3.8k (3
+of 16), 5.8k against 3.6k (filter): a kept batch takes copies of the headers the scanner reuses
+(and, filtered, of its picked rows). With `ViewTypes` (handover, 6 runs): full 37.2 ms and
+71.2 MiB, 3 of 16 6.93 ms and 16.8 MiB, filter 1.22 ms and 985 KiB: the bytes of every string
+column are wrapped, but a view is 16 bytes a row where an offset is 4.
+
+The handover takes the full scan from 3.57x to 1.38x the scan time and from 37x to 15x its
+bytes, the 3-column scan from 2.78x to 1.74x and from 109x to 41x. The threshold is still
+exceeded: what is left is built, not copied from a shareable buffer. On the 3-column scan
+(`id`, `price`, `city`), the 32-bit offsets of `city` (4 MB for 1M rows) and its bytes, whose
+ranges a dictionary gives out of order, so they are gathered; on the full scan the same for
+its 4 string columns. The split is in
+[perf-attempts.md](perf-attempts.md#where-the-time-actually-goes-profiles-2026-11-242526-m2-pro).
+The filtered scan stays dominated by the cost of a record per batch.
 
 ## One encoder and one decoder per encoding
 

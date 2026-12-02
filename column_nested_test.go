@@ -219,3 +219,41 @@ func TestArrayType(t *testing.T) {
 		t.Fatalf("%s\nwant %s", got, want)
 	}
 }
+
+func TestColumnBulkAccessors(t *testing.T) {
+	c := &Column{arr: strArray(true, "ab", "", "xyz"), typ: tUtf8}
+	bits, off, ok := c.Validity()
+	if !ok || off != 0 || bits[0] != 0b011 {
+		t.Fatalf("validity = %v %d %v", bits, off, ok)
+	}
+	if bits, _, ok := (&Column{arr: aInt32s, typ: tInt32}).Validity(); ok || bits != nil {
+		t.Fatal("a column without nulls has no bitmap")
+	}
+	null := &Column{arr: &array.Array{Type: array.DType{Kind: array.Null}, Len: 9}, typ: Type{kind: Null}}
+	if bits, off, ok := null.Validity(); !ok || off != 0 || len(bits) != 2 || bits[0] != 0 || bits[1] != 0 {
+		t.Fatalf("a null column is null everywhere: %v %d %v", bits, off, ok)
+	}
+	data, starts, ends := c.Ranges()
+	if string(data[starts[2]:ends[2]]) != "xyz" || len(starts) != 3 || len(ends) != 3 {
+		t.Fatalf("ranges = %q %v %v", data, starts, ends)
+	}
+	wantPanic(t, "ranges", "Ranges on a column of type i32", func() { (&Column{arr: aInt32s, typ: tInt32}).Ranges() })
+	b := &Column{arr: &array.Array{Type: array.DType{Kind: array.Bool}, Len: 3, Bits: array.Bitmap{Bytes: []byte{0b1010}, Off: 1}},
+		typ: Type{kind: Bool}}
+	if bits, off := b.Bits(); off != 1 || bits[0] != 0b1010 || !b.Bool(0) || b.Bool(1) {
+		t.Fatalf("bits = %v %d", bits, off)
+	}
+	wantPanic(t, "bits", "Bits on a column of type i32", func() { (&Column{arr: aInt32s, typ: tInt32}).Bits() })
+	d := decimalColumn(16, 30, 7, -1)
+	if data, w := d.FixedBytes(); w != 16 || len(data) != 32 || data[0] != 7 || data[31] != 0xff {
+		t.Fatalf("decimal = %v %d", data, w)
+	}
+	u := make([]byte, 32)
+	u[16] = 9
+	uuid := &array.Array{Type: array.DType{Kind: array.FixedSizeList, Size: 16}, Len: 2,
+		Elems: &array.Array{Type: array.DType{Kind: array.Prim, PType: array.U8}, Len: 32, Data: u}}
+	if data, w := (&Column{arr: uuid, typ: Type{kind: UUID}}).FixedBytes(); w != 16 || len(data) != 32 || data[16] != 9 {
+		t.Fatalf("uuid = %v %d", data, w)
+	}
+	wantPanic(t, "fixed", "FixedBytes on a column of type i32", func() { (&Column{arr: aInt32s, typ: tInt32}).FixedBytes() })
+}
