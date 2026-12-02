@@ -132,7 +132,7 @@ func TestKeepSomeBatches(t *testing.T) {
 	if pool.Park(0, func() {}) {
 		t.Fatal("a Hold is left after every release")
 	}
-	if after, _ := scanAllocs(t, f, Query{}, 500); after > before {
+	if after, _ := scanAllocs(t, f, Query{}, 500); after > before && !raceEnabled { // unreliable under it
 		t.Errorf("a scan that keeps nothing allocates %v times, %v before any Keep", after, before)
 	}
 }

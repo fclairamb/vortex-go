@@ -48,9 +48,10 @@ func (sh *share) done() {
 // Free is the last release of a wrapped buffer.
 func (sh *share) Free([]byte) { sh.done() }
 
-// Allocate and Reallocate are never called: a wrapped buffer does not grow.
+// Allocate is never called: a wrapped buffer does not grow.
 func (*share) Allocate(int) []byte { panic("vortexarrow: a buffer of a batch does not grow") }
 
+// Reallocate is never called either.
 func (*share) Reallocate(int, []byte) []byte { panic("vortexarrow: a buffer of a batch does not grow") }
 
 // maxOffset is the largest offset an Arrow array of 32-bit offsets (string, binary, list, map,

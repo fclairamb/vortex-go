@@ -13,10 +13,10 @@ import (
 
 // holds are the live Keeps of a pool, by epoch.
 type holds struct {
+	list  []*Hold       // by epoch
 	epoch atomic.Uint64 // advanced by each Keep; a buffer handed out is stamped with it
 	live  atomic.Int32  // len(list), read without the lock
 	mu    sync.Mutex
-	list  []*Hold // by epoch
 }
 
 // parked is memory given back while a Hold that covers it lives.

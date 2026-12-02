@@ -173,8 +173,8 @@ func (p *bufPool) free1(b *ioBuf) {
 // other work in the same memory in place of allocating theirs again. The collector frees the
 // ones nobody takes.
 type scanMem struct {
-	arrays array.Pool
 	bufs   bufPool
+	arrays array.Pool
 }
 
 // takeMem returns the memory of a scan of the file that ended, or a new one.

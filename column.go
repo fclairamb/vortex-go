@@ -19,9 +19,9 @@ type Number interface {
 // Batch is a group of rows of the columns of a scan. It and its columns are valid for one
 // iteration of the loop, or until the release of Keep.
 type Batch struct {
-	cols   []*Column
 	pool   *array.Pool // the buffers of the scan
 	mapped *mapped     // the memory of a mapped file, nil otherwise
+	cols   []*Column
 	n      int
 	kept   bool // Keep detached the batch from the scan, which no longer reuses it
 	picked bool // the batch reads the picked rows of the scanner, which a Keep takes from it
