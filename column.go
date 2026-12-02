@@ -24,6 +24,7 @@ type Batch struct {
 	mapped *mapped     // the memory of a mapped file, nil otherwise
 	n      int
 	kept   bool // Keep detached the batch from the scan, which no longer reuses it
+	picked bool // the batch reads the picked rows of the scanner, which a Keep takes from it
 }
 
 // Keep extends the life of the memory of the batch past the loop iteration: the batch, its

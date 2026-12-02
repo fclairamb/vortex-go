@@ -401,9 +401,11 @@ func (s *scanner) initBatch() {
 // newBatch makes a new batch to fill when the consumer kept the one before, whose columns and
 // picked rows the scanner no longer reuses.
 func (s *scanner) newBatch() {
+	if s.batch.picked {
+		s.picked = make([]picked, len(s.p.out))
+	}
 	s.batch = new(Batch)
 	s.initBatch()
-	s.picked = make([]picked, len(s.p.out))
 }
 
 // check is the error that stops a scan before its next batch: the context's, or a closed file.
@@ -471,7 +473,7 @@ func (s *scanner) fill(n int, pick bool) *Batch {
 	b := s.batch
 	b.n = n
 	if pick {
-		b.n = len(s.sel)
+		b.n, b.picked = len(s.sel), true
 	}
 	for i, k := range s.p.out {
 		a := s.arrs[k]

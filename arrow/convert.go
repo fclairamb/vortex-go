@@ -86,6 +86,16 @@ type src struct {
 	nullable bool
 }
 
+// validRows returns whether a row of the column (not a selected one) is valid, read from the
+// bitmap without a call per row to the column.
+func (x src) validRows() func(r int) bool {
+	bits, off, ok := x.c.Validity()
+	if !x.nullable || !ok {
+		return func(int) bool { return true }
+	}
+	return func(r int) bool { return bitutil.BitIsSet(bits, off+r) }
+}
+
 // whole reports whether the rows are a range: the buffers of the column hold them in order.
 func (x src) whole() bool { return x.s.idx == nil }
 
@@ -315,10 +325,11 @@ func varlen(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 			return nil
 		}
 	}
+	valid := x.validRows()
 	total := 0
 	for j := range x.s.n {
 		offs[j] = int32(total)
-		if r := x.row(j); !x.null(j) {
+		if r := x.row(j); valid(r) {
 			total += ends[r] - starts[r]
 		}
 	}
@@ -328,7 +339,7 @@ func varlen(a memory.Allocator, x src, _ arrow.DataType, o *owner) error {
 	offs[x.s.n] = int32(total)
 	out := o.alloc(a, total).Bytes()
 	for j := range x.s.n {
-		if r := x.row(j); !x.null(j) {
+		if r := x.row(j); valid(r) {
 			copy(out[offs[j]:], data[starts[r]:ends[r]])
 		}
 	}
