@@ -60,17 +60,17 @@ func (c *converter) reset() {
 // when it is not nil, as indexes into the array (a dictionary, run ends and list ranges give
 // them).
 type wsel struct {
-	rows   []int
-	off, n int
+	rows []int
 	// null marks rows that are null on top of the nulls of the array (a null index of a
 	// dictionary), nil for none.
 	null []bool
 	// hidden marks rows under a null ancestor: their values are never read, and a null there is
 	// not an error in a non-nullable field.
 	hidden []bool
+	off, n int
 }
 
-func (s wsel) at(j int) int {
+func (s *wsel) at(j int) int {
 	if s.rows != nil {
 		return s.rows[j]
 	}
@@ -79,7 +79,7 @@ func (s wsel) at(j int) int {
 
 // data converts the rows s of arr, the column path, into the Data of a field that is nullable or
 // not.
-func (c *converter) data(path string, arr arrow.Array, nullable bool, s wsel) (vortex.Data, error) {
+func (c *converter) data(path string, arr arrow.Array, nullable bool, s *wsel) (vortex.Data, error) {
 	switch a := arr.(type) {
 	case *array.Null:
 		return vortex.OfNulls(s.n), nil
@@ -110,7 +110,7 @@ func (c *converter) data(path string, arr arrow.Array, nullable bool, s wsel) (v
 // masks returns the null mask of the rows to give to the Data (nil when there is no null or the
 // field is not nullable) and the rows whose value must not be read: the nulls and the hidden
 // rows. A null in a non-nullable field is an error, unless the row is hidden.
-func (c *converter) masks(path string, arr arrow.Array, nullable bool, s wsel) (nl, skip []bool, err error) {
+func (c *converter) masks(path string, arr arrow.Array, nullable bool, s *wsel) (nl, skip []bool, err error) {
 	if s.null == nil && arr.NullN() == 0 {
 		return nil, s.hidden, nil
 	}
@@ -141,7 +141,7 @@ func (c *converter) masks(path string, arr arrow.Array, nullable bool, s wsel) (
 func isSkipped(skip []bool, j int) bool { return skip != nil && skip[j] }
 
 // values converts the rows of arr, whose nulls are known: the rows of skip are not read.
-func (c *converter) values(path string, arr arrow.Array, s wsel, skip []bool) (vortex.Data, error) {
+func (c *converter) values(path string, arr arrow.Array, s *wsel, skip []bool) (vortex.Data, error) {
 	switch a := arr.(type) {
 	case *array.Boolean:
 		out := c.bools.get(s.n)
@@ -149,7 +149,8 @@ func (c *converter) values(path string, arr arrow.Array, s wsel, skip []bool) (v
 			out[j] = !isSkipped(skip, j) && a.Value(s.at(j))
 		}
 		return vortex.OfBools(out), nil
-	case *array.String, *array.LargeString, *array.StringView, *array.Binary, *array.LargeBinary, *array.BinaryView, *array.FixedSizeBinary:
+	case *array.String, *array.LargeString, *array.StringView, *array.Binary, *array.LargeBinary,
+		*array.BinaryView, *array.FixedSizeBinary:
 		return c.byteValues(arr, s, skip), nil
 	case *array.Decimal32, *array.Decimal64, *array.Decimal128, *array.Decimal256:
 		return c.decimals(arr, s, skip), nil
@@ -167,7 +168,7 @@ func (c *converter) values(path string, arr arrow.Array, s wsel, skip []bool) (v
 }
 
 // numbers gives the values of a fixed-width column as the integer or float of its width.
-func numbers(arr arrow.Array, s wsel, skip []bool) vortex.Data {
+func numbers(arr arrow.Array, s *wsel, skip []bool) vortex.Data {
 	switch arr.DataType().ID() {
 	case arrow.INT8:
 		return numeric(arr, s, skip, arrow.Int8Traits.CastFromBytes)
@@ -193,7 +194,7 @@ func numbers(arr arrow.Array, s wsel, skip []bool) vortex.Data {
 }
 
 // numeric is a view of the values buffer when the rows are consecutive, else a gathered copy.
-func numeric[T vortex.Number](arr arrow.Array, s wsel, skip []bool, cast func([]byte) []T) vortex.Data {
+func numeric[T vortex.Number](arr arrow.Array, s *wsel, skip []bool, cast func([]byte) []T) vortex.Data {
 	d := arr.Data()
 	var vals []T
 	if b := d.Buffers()[1]; b != nil {
@@ -243,7 +244,7 @@ func bytesAt(arr arrow.Array) func(int) []byte {
 	}
 }
 
-func (c *converter) byteValues(arr arrow.Array, s wsel, skip []bool) vortex.Data {
+func (c *converter) byteValues(arr arrow.Array, s *wsel, skip []bool) vortex.Data {
 	get := bytesAt(arr)
 	out := c.bytes.get(s.n)
 	for j := range out {
@@ -254,7 +255,7 @@ func (c *converter) byteValues(arr arrow.Array, s wsel, skip []bool) vortex.Data
 	return vortex.OfBytes(out)
 }
 
-func (c *converter) decimals(arr arrow.Array, s wsel, skip []bool) vortex.Data {
+func (c *converter) decimals(arr arrow.Array, s *wsel, skip []bool) vortex.Data {
 	out := c.decs.get(s.n)
 	for j := range out {
 		if isSkipped(skip, j) {
@@ -277,11 +278,11 @@ func (c *converter) decimals(arr arrow.Array, s wsel, skip []bool) vortex.Data {
 	return vortex.OfDecimals(out)
 }
 
-func (c *converter) structure(path string, a *array.Struct, s wsel, skip []bool) (vortex.Data, error) {
+func (c *converter) structure(path string, a *array.Struct, s *wsel, skip []bool) (vortex.Data, error) {
 	st := a.DataType().(*arrow.StructType)
 	kids := make([]vortex.Data, a.NumField())
 	for k, f := range st.Fields() {
-		d, err := c.data(path+"."+f.Name, a.Field(k), f.Nullable, wsel{rows: s.rows, off: s.off, n: s.n, hidden: skip})
+		d, err := c.data(path+"."+f.Name, a.Field(k), f.Nullable, &wsel{rows: s.rows, off: s.off, n: s.n, hidden: skip})
 		if err != nil {
 			return vortex.Data{}, err
 		}
@@ -291,7 +292,7 @@ func (c *converter) structure(path string, a *array.Struct, s wsel, skip []bool)
 }
 
 // fixedList gives the regular offsets of the rows and their elements, which a null row keeps.
-func (c *converter) fixedList(path string, a *array.FixedSizeList, s wsel, skip []bool) (vortex.Data, error) {
+func (c *converter) fixedList(path string, a *array.FixedSizeList, s *wsel, skip []bool) (vortex.Data, error) {
 	dt := a.DataType().(*arrow.FixedSizeListType)
 	size := int(dt.Len())
 	offs := c.ints.get(s.n + 1)
@@ -299,9 +300,9 @@ func (c *converter) fixedList(path string, a *array.FixedSizeList, s wsel, skip 
 		offs[j] = j * size
 	}
 	first := a.Data().Offset()
-	child := wsel{off: (first + s.off) * size, n: s.n * size}
+	child := &wsel{off: (first + s.off) * size, n: s.n * size}
 	if s.rows != nil || skip != nil {
-		child = wsel{rows: c.ints.get(s.n * size), n: s.n * size}
+		child = &wsel{rows: c.ints.get(s.n * size), n: s.n * size}
 		if skip != nil {
 			child.hidden = c.bools.get(s.n * size)
 		}
@@ -319,7 +320,7 @@ func (c *converter) fixedList(path string, a *array.FixedSizeList, s wsel, skip 
 }
 
 // ranges gives the offsets of the rows and the selection of their elements.
-func (c *converter) ranges(a array.ListLike, s wsel, skip []bool) (offs []int, elems wsel) {
+func (c *converter) ranges(a array.ListLike, s *wsel, skip []bool) (offs []int, elems *wsel) {
 	offs = c.ints.get(s.n + 1)
 	plain := true
 	switch a.(type) {
@@ -329,7 +330,7 @@ func (c *converter) ranges(a array.ListLike, s wsel, skip []bool) (offs []int, e
 	if plain && s.rows == nil && skip == nil {
 		// the offsets of a list never decrease: the elements are consecutive
 		if s.n == 0 {
-			return offs, wsel{}
+			return offs, &wsel{}
 		}
 		first, _ := a.ValueOffsets(s.off)
 		for j := range s.n {
@@ -338,7 +339,7 @@ func (c *converter) ranges(a array.ListLike, s wsel, skip []bool) (offs []int, e
 		}
 		_, last := a.ValueOffsets(s.off + s.n - 1)
 		offs[s.n] = int(last - first)
-		return offs, wsel{off: int(first), n: offs[s.n]}
+		return offs, &wsel{off: int(first), n: offs[s.n]}
 	}
 	// the rows of a list view may overlap or come in any order, and a null row may have any
 	// range: the elements are gathered
@@ -352,17 +353,17 @@ func (c *converter) ranges(a array.ListLike, s wsel, skip []bool) (offs []int, e
 		}
 		offs[j+1] = len(rows)
 	}
-	return offs, wsel{rows: rows, n: len(rows)}
+	return offs, &wsel{rows: rows, n: len(rows)}
 }
 
-func (c *converter) list(path string, a array.ListLike, s wsel, skip []bool) (vortex.Data, error) {
+func (c *converter) list(path string, a array.ListLike, s *wsel, skip []bool) (vortex.Data, error) {
 	dt := a.DataType().(arrow.ListLikeType)
 	offs, elems := c.ranges(a, s, skip)
 	d, err := c.data(path+"."+dt.ElemField().Name, a.ListValues(), dt.ElemField().Nullable, elems)
 	return vortex.OfList(offs, d), err
 }
 
-func (c *converter) mapList(path string, a *array.Map, s wsel, skip []bool) (vortex.Data, error) {
+func (c *converter) mapList(path string, a *array.Map, s *wsel, skip []bool) (vortex.Data, error) {
 	dt := a.DataType().(*arrow.MapType)
 	offs, elems := c.ranges(a, s, skip)
 	// arrow-go refuses a map with a null key: the keys of a map are valid, and are read as such
@@ -372,32 +373,32 @@ func (c *converter) mapList(path string, a *array.Map, s wsel, skip []bool) (vor
 }
 
 // dictionary reads the values through the indices.
-func (c *converter) dictionary(path string, a *array.Dictionary, nullable bool, s wsel) (vortex.Data, error) {
+func (c *converter) dictionary(path string, a *array.Dictionary, nullable bool, s *wsel) (vortex.Data, error) {
 	rows := c.ints.get(s.n)
 	null := c.bools.get(s.n)
 	for j := range rows {
 		p := s.at(j)
 		null[j] = (s.null != nil && s.null[j]) || a.IsNull(p)
-		if !null[j] && !(s.hidden != nil && s.hidden[j]) {
+		if !null[j] && (s.hidden == nil || !s.hidden[j]) {
 			rows[j] = a.GetValueIndex(p)
 		}
 	}
-	return c.data(path, a.Dictionary(), nullable, wsel{rows: rows, n: s.n, null: null, hidden: s.hidden})
+	return c.data(path, a.Dictionary(), nullable, &wsel{rows: rows, n: s.n, null: null, hidden: s.hidden})
 }
 
 // runEnds reads the values through the run they are in.
-func (c *converter) runEnds(path string, a *array.RunEndEncoded, nullable bool, s wsel) (vortex.Data, error) {
+func (c *converter) runEnds(path string, a *array.RunEndEncoded, nullable bool, s *wsel) (vortex.Data, error) {
 	rows := c.ints.get(s.n)
 	for j := range rows {
 		if s.hidden == nil || !s.hidden[j] {
 			rows[j] = encoded.FindPhysicalIndex(a.Data(), a.Data().Offset()+s.at(j))
 		}
 	}
-	return c.data(path, a.Values(), nullable, wsel{rows: rows, n: s.n, null: s.null, hidden: s.hidden})
+	return c.data(path, a.Values(), nullable, &wsel{rows: rows, n: s.n, null: s.null, hidden: s.hidden})
 }
 
 // variant gives the metadata and the value of each row of a variant: both nil for a null row.
-func (c *converter) variant(path string, a array.ExtensionArray, nullable bool, s wsel) (vortex.Data, error) {
+func (c *converter) variant(path string, a array.ExtensionArray, nullable bool, s *wsel) (vortex.Data, error) {
 	st := a.Storage().(*array.Struct)
 	_, skip, err := c.masks(path, st, nullable, s)
 	if err != nil {

@@ -15,8 +15,8 @@ import (
 type Writer struct {
 	w      *vortex.Writer
 	schema *arrow.Schema
-	conv   converter
 	err    error // the error that closed the writer for writing, if it is not the core's
+	conv   converter
 	closed bool
 }
 
@@ -52,7 +52,7 @@ func (w *Writer) Write(rec arrow.RecordBatch) error {
 	n := int(rec.NumRows())
 	cols := make([]vortex.Data, rec.NumCols())
 	for i, f := range w.schema.Fields() {
-		d, err := w.conv.data(f.Name, rec.Column(i), f.Nullable, wsel{n: n})
+		d, err := w.conv.data(f.Name, rec.Column(i), f.Nullable, &wsel{n: n})
 		if err != nil {
 			w.err = err
 			return err

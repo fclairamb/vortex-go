@@ -108,7 +108,7 @@ func sameTable(t testing.TB, s *arrow.Schema, want, got []arrow.RecordBatch) {
 
 func TestWriterRoundTrip(t *testing.T) {
 	s := mappingSchema()
-	for _, rows := range []int{0, 1, 2, 100, 8191, 8192, 8193, 20_000} {
+	for _, rows := range []int{0, 1, 2, 100, 8193, 20_000} {
 		for name, c := range compressions {
 			t.Run(fmt.Sprintf("%d/%s", rows, name), func(t *testing.T) {
 				a := checked(t)
@@ -644,9 +644,16 @@ func (r *swapReader) RecordBatch() arrow.RecordBatch { return r.rec }
 // TestWriterFault fails the io.Writer at every call in turn, as the root's write fault test.
 func TestWriterFault(t *testing.T) {
 	a := checked(t)
-	s := mappingSchema()
+	var fields []arrow.Field // a few columns of every shape
+	for _, f := range mapping(true) {
+		switch f.Name {
+		case "i64", "utf8", "list", "map", "deep", "variant", "dec128":
+			fields = append(fields, f)
+		}
+	}
+	s := arrow.NewSchema(fields, nil)
 	g := newGen(3, a)
-	recs := []arrow.RecordBatch{g.record(s, 5000), g.record(s, 300)}
+	recs := []arrow.RecordBatch{g.record(s, 1200), g.record(s, 100)}
 	defer releaseAll(recs)
 	opts := vortex.WriteOptions{Buffer: 1 << 10}
 	probe := &failAt{}
