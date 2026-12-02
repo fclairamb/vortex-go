@@ -136,6 +136,17 @@ func appendDecimals(dst []byte, v []Decimal, width int) []byte {
 // appendVariants encodes the values lo to hi of src, which checkVariants checked, into the
 // metadata and the value of each row of dst.
 func appendVariants(dst, src *body, lo, hi int, arena *[]byte) {
+	if src.vbins != nil {
+		for i := lo; i < hi; i++ {
+			meta, value := src.bins[i], src.vbins[i]
+			if meta == nil {
+				meta, value, _ = dst.venc.Encode(nil)
+			}
+			dst.bins = append(dst.bins, copyBytes(arena, meta))
+			dst.vbins = append(dst.vbins, copyBytes(arena, value))
+		}
+		return
+	}
 	for _, v := range src.vars[lo:hi] {
 		meta, value, _ := dst.venc.Encode(v)
 		dst.bins = append(dst.bins, copyBytes(arena, meta))

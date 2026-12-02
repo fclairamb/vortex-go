@@ -22,6 +22,18 @@ func DecimalFromInt64(v int64) Decimal {
 	return Decimal{w: [4]uint64{uint64(v), ext, ext, ext}}
 }
 
+// Words returns the 256 bits of the value, least significant word first, in two's
+// complement: the words an Arrow decimal128 (the first two) or decimal256 stores. It does not
+// allocate.
+func (d Decimal) Words() [4]uint64 { return d.w }
+
+// DecimalFromWords returns the decimal of the 256 bits w, least significant word first, in two's
+// complement. Every [4]uint64 is a valid number, so it returns no error. A decimal128 whose
+// words are lo and hi is DecimalFromWords([4]uint64{lo, hi, s, s}), with s the sign extension
+// of hi, that is uint64(int64(hi) >> 63). A value outside the precision of its column is an
+// error of Write.
+func DecimalFromWords(w [4]uint64) Decimal { return Decimal{w: w} }
+
 var (
 	two255 = new(big.Int).Lsh(big.NewInt(1), 255)
 	two256 = new(big.Int).Lsh(big.NewInt(1), 256)

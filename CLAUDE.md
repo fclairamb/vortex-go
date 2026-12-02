@@ -22,9 +22,12 @@ Read these before working here:
 - **The Rust implementation is the judge.** Expected values come from the reference reader
   (the oracle), never from our own code. Never edit an expected value by hand.
 - **`go test ./...` is offline.** No network, no Python, no Rust.
-- **`cmd/govtx` and `bench/` are modules of their own** (parquet-go lives there, never in the
-  root module). `cmd/govtx/go.work` makes `govtx` build against this checkout. Test it with
-  `go -C cmd/govtx test ./...`, lint it with `cd cmd/govtx && ~/go/bin/golangci-lint run ./...`.
+- **`cmd/govtx`, `bench/` and `arrow/` are modules of their own** (parquet-go and arrow-go live
+  there, never in the root module). `cmd/govtx/go.work` and `arrow/go.work` make them build
+  against this checkout. Test `govtx` with `go -C cmd/govtx test ./...`, lint it with
+  `cd cmd/govtx && ~/go/bin/golangci-lint run ./...`. `arrow/` has its own gates, `make
+  arrow-check` (part of `make check`), and is linted with
+  `cd arrow && ~/go/bin/golangci-lint run ./...`. `make arrow-bench` measures the copy.
 - **No assembly**, and `unsafe` only in the one internal package meant for it.
 - **Every API change updates `api.txt`** and, when it changes the design, `docs/interface.md`.
 
@@ -46,6 +49,13 @@ title is a conventional commit: `feat:`, `fix:` and `perf:` are in the changelog
 are not. The first release is v0.1.0, and before v1 a breaking change is a minor version.
 Never tag by hand, and never edit `.release-please-manifest.json`: merging the release pull
 request does both.
+
+`arrow/` is its own release-please component: its tags are `arrow/vX.Y.Z`, its changelog is
+`arrow/CHANGELOG.md`, and its release pull request is separate from the root's (branch
+`release-please--branches--main--components--arrow`). Order: the root release first, then, when
+`arrow/` uses an API newer than the root release its `arrow/go.mod` names, bump it
+(`go -C arrow get github.com/fclairamb/vortex-go@vX.Y.Z`), then the arrow release. CI builds
+`arrow/` with `GOWORK=off` on that release pull request, which is what catches a stale `go.mod`.
 
 ## Before any work
 

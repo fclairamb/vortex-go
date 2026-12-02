@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/fclairamb/vortex-go/internal/variant"
 )
 
 // TestInteropVariants writes Variant files, in the three compression modes, and the JSON of
@@ -55,5 +57,32 @@ func TestInteropVariants(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(dir, "variants_"+mode+".jsonl"), lines.Bytes(), 0o644); err != nil {
 			t.Fatal(err)
 		}
+	}
+	// the same values given in the Parquet Variant encoding
+	enc := variant.Encoder{Decimal: variantDecimalOf}
+	meta, value := make([][]byte, n), make([][]byte, n)
+	for i, v := range vals {
+		if v == nil {
+			continue
+		}
+		m, x, err := enc.Encode(v)
+		if err != nil {
+			t.Fatal(err)
+		}
+		meta[i], value[i] = append([]byte(nil), m...), append([]byte(nil), x...)
+	}
+	var buf bytes.Buffer
+	w := NewWriter(&buf, NewSchema(Field{"v", VariantType().AsNullable()}), WriteOptions{})
+	if err := w.Write(OfVariantBytes(meta, value)); err != nil {
+		t.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "variants_bytes.vortex"), buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "variants_bytes.jsonl"), lines.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }

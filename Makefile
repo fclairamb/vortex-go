@@ -1,7 +1,7 @@
-.PHONY: site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
+.PHONY: arrow-bench arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
 
 # Every blocking gate. CI runs this, run it before every push.
-check: nocgo deps cover race
+check: nocgo deps cover race arrow-check
 
 test:
 	CGO_ENABLED=0 go test ./...
@@ -29,11 +29,51 @@ deps:
 	if [ -n "$$out" ]; then echo "modules not allowed:"; echo "$$out"; exit 1; fi; \
 	echo "deps: ok"
 
+# The gates of arrow/, a module of its own (see arrow/go.work): the same rules as the root, with
+# the pure Go packages of arrow-go allowed.
+arrow-check: arrow-nocgo arrow-deps arrow-cover arrow-race
+
+arrow-nocgo:
+	@out="$$(CGO_ENABLED=1 go -C arrow list -deps -f '{{if and (not .Standard) .CgoFiles}}{{.ImportPath}}{{end}}' ./...)"; \
+	if [ -n "$$out" ]; then echo "cgo found in:"; echo "$$out"; exit 1; fi; \
+	echo "arrow-nocgo: ok"
+
+# The modules of the packages that are built, tests included (-test: a module imported by a test
+# file is checked too), not the module graph of arrow-go (about 70 modules, most never linked,
+# which go list -m all would report). Importing arrow-go's extensions package would add
+# parquet/variant and its compression modules: this gate is what stops it. Adding a module here
+# is Florent's decision, then this list changes. klauspost/cpuid/v2 is zeebo/xxh3's CPU detection,
+# linked on amd64 only (CI), not on arm64: check with GOARCH=amd64 make arrow-deps.
+ARROW_ALLOWED = github.com/fclairamb/vortex-go/arrow github.com/fclairamb/vortex-go github.com/klauspost/compress \
+	github.com/apache/arrow-go/v18 github.com/goccy/go-json github.com/google/flatbuffers \
+	github.com/zeebo/xxh3 github.com/klauspost/cpuid/v2 golang.org/x/exp golang.org/x/sys
+arrow-deps:
+	@out="$$(go -C arrow list -deps -test -f '{{with .Module}}{{.Path}}{{end}}' ./... | sort -u | grep -v '^$$' | grep -v -x $(foreach m,$(ARROW_ALLOWED),-e $(m)) || true)"; \
+	if [ -n "$$out" ]; then echo "modules not allowed:"; echo "$$out"; exit 1; fi; \
+	echo "arrow-deps: ok"
+
+arrow-cover:
+	CGO_ENABLED=0 go -C arrow test -coverpkg=./... -coverprofile=coverage.txt ./...
+	@awk -f scripts/coverage.awk arrow/coverage.txt
+
+arrow-race:
+	go -C arrow test -race ./...
+
+# The cost of the copy: NewRecordReader against the column scan, on the file the root benchmarks
+# generate (made first here). Not part of check. Compare two runs with benchstat.
+# The numbers of docs/benchmarks.md (Arrow adapter) were measured with 1,000,000 rows.
+VORTEX_BENCH_ROWS ?= 1000000
+export VORTEX_BENCH_ROWS
+arrow-bench:
+	go test -run '^$$' -bench Scan3of16 -benchtime 1x .
+	go -C arrow test -run '^$$' -bench . -benchmem -count $(BENCH_COUNT) ./...
+
 # Rewrites the generated files: the example and the support matrix of README.md, and api.txt
 # (go doc -all). CI runs this, then git diff --exit-code. The output of go doc is only
 # promised stable on one Go release: api.txt is generated with Go 1.27, the other legs skip it.
 api:
 	go generate ./...
+	go -C arrow generate ./...
 
 lint:
 	golangci-lint run ./...
@@ -53,6 +93,8 @@ ORACLE = uv run --with vortex-data==$$(cat .vortex-version) --with pyarrow pytho
 oracle:
 	$(ORACLE) tools/oracle/genfixtures.py
 	find testdata/fixtures/$$(cat .vortex-version) testdata/fixtures/compat -name '*.vortex' | sort | xargs $(ORACLE) tools/oracle/oracle.py expected
+	mkdir -p testdata/arrow
+	find testdata/fixtures/$$(cat .vortex-version) testdata/fixtures/compat -name '*.vortex' | sort | xargs $(ORACLE) tools/oracle/oracle.py arrow-schemas testdata/arrow/$$(cat .vortex-version).schemas.json
 
 # The 2 million rows file of the peak memory test, in .cache/ (not committed). Needs uv.
 bigfile:
@@ -93,7 +135,10 @@ interop:
 	mkdir -p $(INTEROP)
 	INTEROP_DIR=$(CURDIR)/$(INTEROP) go test -tags interop -run '^(TestInterop|TestInteropEditions|TestInteropRows|TestInteropVariants|TestInteropMetadata|TestInteropDBBat|TestSizeRatios)$$' -count=1 .
 	$(ORACLE) tools/oracle/oracle.py check $(INTEROP)
-	for m in default compact none; do \
+	mkdir -p $(INTEROP)/arrow
+	INTEROP_DIR=$(CURDIR)/$(INTEROP)/arrow go -C arrow test -tags interop -run '^TestInteropArrow' -count=1 .
+	$(ORACLE) tools/oracle/oracle.py check $(INTEROP)/arrow
+	for m in default compact none bytes; do \
 		(cd tools/variantjson && cargo run --release -q -- ../../$(INTEROP)/variants_$$m.vortex) | diff - $(INTEROP)/variants_$$m.jsonl || exit 1; \
 	done
 	for d in . core_2025_05_0; do \

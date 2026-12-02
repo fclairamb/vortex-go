@@ -1,0 +1,5018 @@
+{
+ "testdata/fixtures/0.96.0/alp.vortex": [
+  {
+   "name": "f64_prices",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f32_near_int",
+   "nullable": false,
+   "type": "float32"
+  },
+  {
+   "name": "f64_negative_near_int",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f64_currency",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f64_nullable",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "f64_patched",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f64_patch_heavy",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f64_special_values",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f32_special_values",
+   "nullable": false,
+   "type": "float32"
+  },
+  {
+   "name": "f64_extremes",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "f64_boundary_specials",
+   "nullable": false,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/alprd.vortex": [
+  {
+   "name": "sensor",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "drift",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "constant_series",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "decreasing",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "oscillating",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "periodic_resets",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "sensor_nullable",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "special_values",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "boundary_specials",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "nullable_specials",
+   "nullable": true,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/bitpacked.vortex": [
+  {
+   "name": "u32_8bit",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "u64_12bit",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "u16_4bit",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u16_1bit",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u32_nullable",
+   "nullable": true,
+   "type": "uint32"
+  },
+  {
+   "name": "u32_all_zero",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "u16_all_equal",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u16_15bit",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u32_31bit",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "u64_63bit",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "u8_3bit",
+   "nullable": false,
+   "type": "uint8"
+  },
+  {
+   "name": "u8_5bit",
+   "nullable": false,
+   "type": "uint8"
+  },
+  {
+   "name": "u16_9bit",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u32_17bit",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "u16_head_tail_nulls",
+   "nullable": true,
+   "type": "uint16"
+  }
+ ],
+ "testdata/fixtures/0.96.0/booleans.vortex": [
+  {
+   "name": "flag",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "nullable_flag",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "all_true",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "all_false",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "all_null",
+   "nullable": true,
+   "type": "bool"
+  }
+ ],
+ "testdata/fixtures/0.96.0/bytebool.vortex": [
+  {
+   "name": "alternating",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "mostly_true",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "mixed",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "nullable_bool",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "all_false",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "all_true",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "all_null",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "single_flip",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "sparse_true",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "edge_nulls",
+   "nullable": true,
+   "type": "bool"
+  }
+ ],
+ "testdata/fixtures/0.96.0/chunked.vortex": [
+  {
+   "name": "id",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "nullable_val",
+   "nullable": true,
+   "type": "int64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/constant.vortex": [
+  {
+   "name": "const_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "const_f64",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "const_bool",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "const_str",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "const_zero",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "const_neg",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "const_null",
+   "nullable": true,
+   "type": "null"
+  },
+  {
+   "name": "const_nullable_i32",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "const_long_utf8",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "const_binary",
+   "nullable": false,
+   "type": "binary_view"
+  },
+  {
+   "name": "const_decimal",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "const_timestamp",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "UTC",
+   "unit": "ms"
+  }
+ ],
+ "testdata/fixtures/0.96.0/datetime.vortex": [
+  {
+   "name": "ts_seconds",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "s"
+  },
+  {
+   "name": "ts_millis_tz",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "UTC",
+   "unit": "ms"
+  },
+  {
+   "name": "ts_nullable_micros",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "us"
+  },
+  {
+   "name": "date_days",
+   "nullable": false,
+   "type": "date32"
+  },
+  {
+   "name": "time_seconds",
+   "nullable": false,
+   "type": "time32",
+   "unit": "s"
+  },
+  {
+   "name": "ts_nanos",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ns"
+  },
+  {
+   "name": "ts_eastern",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "America/New_York",
+   "unit": "s"
+  }
+ ],
+ "testdata/fixtures/0.96.0/datetimeparts.vortex": [
+  {
+   "name": "ts_us",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "us"
+  },
+  {
+   "name": "ts_ns",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ns"
+  },
+  {
+   "name": "ts_ms",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ms"
+  },
+  {
+   "name": "ts_us_nullable",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "us"
+  },
+  {
+   "name": "ts_s",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "s"
+  },
+  {
+   "name": "ts_ms_tz",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "UTC",
+   "unit": "ms"
+  },
+  {
+   "name": "ts_pre_1970",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ms"
+  },
+  {
+   "name": "ts_day_boundary",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ms"
+  },
+  {
+   "name": "ts_ns_subsecond",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ns"
+  },
+  {
+   "name": "ts_head_tail_null",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "ms"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal.vortex": [
+  {
+   "name": "dec_5_2",
+   "nullable": false,
+   "precision": 5,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_10_4",
+   "nullable": false,
+   "precision": 10,
+   "scale": 4,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_18_0",
+   "nullable": false,
+   "precision": 18,
+   "scale": 0,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_nullable_7_3",
+   "nullable": true,
+   "precision": 7,
+   "scale": 3,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_byte_parts.vortex": [
+  {
+   "name": "dec_10_2",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_18_6",
+   "nullable": false,
+   "precision": 18,
+   "scale": 6,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_negative",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_nullable",
+   "nullable": true,
+   "precision": 12,
+   "scale": 4,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_zero",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_crossing",
+   "nullable": false,
+   "precision": 12,
+   "scale": 3,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_trailing_zero",
+   "nullable": false,
+   "precision": 18,
+   "scale": 4,
+   "type": "decimal128"
+  },
+  {
+   "name": "dec_near_limit",
+   "nullable": false,
+   "precision": 18,
+   "scale": 0,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_byte_parts_narrow_msp.vortex": [
+  {
+   "name": "msp_i8_p10_s2",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i16_p10_s2_gap",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i32_p18_s2",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i32_p18_s2_gap",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i64_p38_s2",
+   "nullable": false,
+   "precision": 38,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i32_p18_s2_nullable",
+   "nullable": true,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "msp_i64_p4_s2_wide",
+   "nullable": false,
+   "precision": 4,
+   "scale": 2,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_canonical_widths.vortex": [
+  {
+   "name": "i8_p1_s0",
+   "nullable": false,
+   "precision": 1,
+   "scale": 0,
+   "type": "decimal128"
+  },
+  {
+   "name": "i8_p2_s1",
+   "nullable": false,
+   "precision": 2,
+   "scale": 1,
+   "type": "decimal128"
+  },
+  {
+   "name": "i16_p3_s1",
+   "nullable": false,
+   "precision": 3,
+   "scale": 1,
+   "type": "decimal128"
+  },
+  {
+   "name": "i16_p4_s2",
+   "nullable": false,
+   "precision": 4,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i128_p19_s2",
+   "nullable": false,
+   "precision": 19,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i128_p38_s2",
+   "nullable": false,
+   "precision": 38,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i256_p39_s2",
+   "nullable": false,
+   "precision": 39,
+   "scale": 2,
+   "type": "decimal256"
+  },
+  {
+   "name": "i256_p76_s0",
+   "nullable": false,
+   "precision": 76,
+   "scale": 0,
+   "type": "decimal256"
+  },
+  {
+   "name": "i128_p38_s2_nullable",
+   "nullable": true,
+   "precision": 38,
+   "scale": 2,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_gap_values.vortex": [
+  {
+   "name": "i8_p10_s2_gap",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i8_p4_s2_gap",
+   "nullable": false,
+   "precision": 4,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i16_p10_s2_gap",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i32_p18_s2_gap",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i64_p38_s0_gap",
+   "nullable": false,
+   "precision": 38,
+   "scale": 0,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_high_scale.vortex": [
+  {
+   "name": "i8_p18_s10",
+   "nullable": false,
+   "precision": 18,
+   "scale": 10,
+   "type": "decimal128"
+  },
+  {
+   "name": "i8_p18_s5",
+   "nullable": false,
+   "precision": 18,
+   "scale": 5,
+   "type": "decimal128"
+  },
+  {
+   "name": "i16_p38_s20",
+   "nullable": false,
+   "precision": 38,
+   "scale": 20,
+   "type": "decimal128"
+  },
+  {
+   "name": "i8_p4_s4",
+   "nullable": false,
+   "precision": 4,
+   "scale": 4,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_narrow_storage.vortex": [
+  {
+   "name": "i8_p10_s2",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i16_p18_s2",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i32_p18_s2",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i64_p30_s2",
+   "nullable": false,
+   "precision": 30,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i128_p40_s0",
+   "nullable": false,
+   "precision": 40,
+   "scale": 0,
+   "type": "decimal256"
+  },
+  {
+   "name": "i8_p76_s0",
+   "nullable": false,
+   "precision": 76,
+   "scale": 0,
+   "type": "decimal256"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_null_slots.vortex": [
+  {
+   "name": "canonical_i32_p9_s2",
+   "nullable": true,
+   "precision": 9,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "narrow_i8_p10_s2",
+   "nullable": true,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "narrow_i8_p4_s2",
+   "nullable": true,
+   "precision": 4,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "wide_i128_p5_s2",
+   "nullable": true,
+   "precision": 5,
+   "scale": 2,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/decimal_wide_storage.vortex": [
+  {
+   "name": "i128_p5_s2",
+   "nullable": false,
+   "precision": 5,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i128_p18_s2",
+   "nullable": false,
+   "precision": 18,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i64_p4_s2",
+   "nullable": false,
+   "precision": 4,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "i32_p2_s1",
+   "nullable": false,
+   "precision": 2,
+   "scale": 1,
+   "type": "decimal128"
+  },
+  {
+   "name": "i256_p38_s2",
+   "nullable": false,
+   "precision": 38,
+   "scale": 2,
+   "type": "decimal128"
+  }
+ ],
+ "testdata/fixtures/0.96.0/dict.vortex": [
+  {
+   "name": "str_cat",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "int_cat",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "nullable_cat",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "single_cat",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "bool_cat",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "all_null",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "single_non_null",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "threshold_255",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "threshold_256",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "threshold_257",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "long_values",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "insertion_ordered",
+   "nullable": false,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/default_compact.vortex": [
+  {
+   "name": "sorted",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "low_card",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "random",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "float",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "str_low",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "str_high",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "flag",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "price",
+   "nullable": true,
+   "precision": 12,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "ts",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "a",
+     "nullable": true,
+     "type": "int32"
+    },
+    {
+     "name": "b",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "rec",
+   "nullable": true,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "tags",
+   "nullable": true,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/default_ints.vortex": [
+  {
+   "name": "sorted",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "low_card",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "random",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "bulk",
+   "nullable": true,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/default_mixed.vortex": [
+  {
+   "name": "sorted",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "low_card",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "random",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "float",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "str_low",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "str_high",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "flag",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "price",
+   "nullable": true,
+   "precision": 12,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "ts",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "a",
+     "nullable": true,
+     "type": "int32"
+    },
+    {
+     "name": "b",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "rec",
+   "nullable": true,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "tags",
+   "nullable": true,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/empty.vortex": [
+  {
+   "name": "id",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "name",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "score",
+   "nullable": true,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/masked.vortex": [
+  {
+   "name": "sparse_f64",
+   "nullable": true,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/onpair.vortex": [
+  {
+   "name": "nullable_text",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "text",
+   "nullable": true,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/types_matrix.vortex": [
+  {
+   "name": "null_n",
+   "nullable": true,
+   "type": "null"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "null"
+    }
+   ],
+   "name": "in_struct_null_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "null"
+    }
+   ],
+   "name": "in_list_null_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "bool_r",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "bool"
+    }
+   ],
+   "name": "in_struct_bool_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "bool"
+    }
+   ],
+   "name": "in_list_bool_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "bool_n",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "bool"
+    }
+   ],
+   "name": "in_struct_bool_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "bool"
+    }
+   ],
+   "name": "in_list_bool_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i8_r",
+   "nullable": false,
+   "type": "int8"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "int8"
+    }
+   ],
+   "name": "in_struct_i8_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int8"
+    }
+   ],
+   "name": "in_list_i8_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i8_n",
+   "nullable": true,
+   "type": "int8"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "int8"
+    }
+   ],
+   "name": "in_struct_i8_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int8"
+    }
+   ],
+   "name": "in_list_i8_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i16_r",
+   "nullable": false,
+   "type": "int16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "int16"
+    }
+   ],
+   "name": "in_struct_i16_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int16"
+    }
+   ],
+   "name": "in_list_i16_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i16_n",
+   "nullable": true,
+   "type": "int16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "int16"
+    }
+   ],
+   "name": "in_struct_i16_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int16"
+    }
+   ],
+   "name": "in_list_i16_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i32_r",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "in_struct_i32_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "in_list_i32_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i32_n",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "in_struct_i32_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "in_list_i32_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i64_r",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "int64"
+    }
+   ],
+   "name": "in_struct_i64_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int64"
+    }
+   ],
+   "name": "in_list_i64_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "i64_n",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "int64"
+    }
+   ],
+   "name": "in_struct_i64_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int64"
+    }
+   ],
+   "name": "in_list_i64_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u8_r",
+   "nullable": false,
+   "type": "uint8"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "uint8"
+    }
+   ],
+   "name": "in_struct_u8_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "uint8"
+    }
+   ],
+   "name": "in_list_u8_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u8_n",
+   "nullable": true,
+   "type": "uint8"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "uint8"
+    }
+   ],
+   "name": "in_struct_u8_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "uint8"
+    }
+   ],
+   "name": "in_list_u8_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u16_r",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "uint16"
+    }
+   ],
+   "name": "in_struct_u16_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "uint16"
+    }
+   ],
+   "name": "in_list_u16_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u16_n",
+   "nullable": true,
+   "type": "uint16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "uint16"
+    }
+   ],
+   "name": "in_struct_u16_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "uint16"
+    }
+   ],
+   "name": "in_list_u16_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u32_r",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "uint32"
+    }
+   ],
+   "name": "in_struct_u32_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "uint32"
+    }
+   ],
+   "name": "in_list_u32_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u32_n",
+   "nullable": true,
+   "type": "uint32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "uint32"
+    }
+   ],
+   "name": "in_struct_u32_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "uint32"
+    }
+   ],
+   "name": "in_list_u32_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u64_r",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "uint64"
+    }
+   ],
+   "name": "in_struct_u64_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "uint64"
+    }
+   ],
+   "name": "in_list_u64_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "u64_n",
+   "nullable": true,
+   "type": "uint64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "uint64"
+    }
+   ],
+   "name": "in_struct_u64_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "uint64"
+    }
+   ],
+   "name": "in_list_u64_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f16_r",
+   "nullable": false,
+   "type": "float16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "float16"
+    }
+   ],
+   "name": "in_struct_f16_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "float16"
+    }
+   ],
+   "name": "in_list_f16_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f16_n",
+   "nullable": true,
+   "type": "float16"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "float16"
+    }
+   ],
+   "name": "in_struct_f16_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "float16"
+    }
+   ],
+   "name": "in_list_f16_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f32_r",
+   "nullable": false,
+   "type": "float32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "float32"
+    }
+   ],
+   "name": "in_struct_f32_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "float32"
+    }
+   ],
+   "name": "in_list_f32_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f32_n",
+   "nullable": true,
+   "type": "float32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "float32"
+    }
+   ],
+   "name": "in_struct_f32_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "float32"
+    }
+   ],
+   "name": "in_list_f32_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f64_r",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "float64"
+    }
+   ],
+   "name": "in_struct_f64_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "float64"
+    }
+   ],
+   "name": "in_list_f64_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "f64_n",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "float64"
+    }
+   ],
+   "name": "in_struct_f64_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "float64"
+    }
+   ],
+   "name": "in_list_f64_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "decimal_r",
+   "nullable": false,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "precision": 10,
+     "scale": 2,
+     "type": "decimal128"
+    }
+   ],
+   "name": "in_struct_decimal_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "precision": 10,
+     "scale": 2,
+     "type": "decimal128"
+    }
+   ],
+   "name": "in_list_decimal_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "decimal_n",
+   "nullable": true,
+   "precision": 10,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "precision": 10,
+     "scale": 2,
+     "type": "decimal128"
+    }
+   ],
+   "name": "in_struct_decimal_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "precision": 10,
+     "scale": 2,
+     "type": "decimal128"
+    }
+   ],
+   "name": "in_list_decimal_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "utf8_r",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "string_view"
+    }
+   ],
+   "name": "in_struct_utf8_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "string_view"
+    }
+   ],
+   "name": "in_list_utf8_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "utf8_n",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "in_struct_utf8_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "in_list_utf8_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "binary_r",
+   "nullable": false,
+   "type": "binary_view"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "binary_view"
+    }
+   ],
+   "name": "in_struct_binary_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "binary_view"
+    }
+   ],
+   "name": "in_list_binary_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "binary_n",
+   "nullable": true,
+   "type": "binary_view"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "binary_view"
+    }
+   ],
+   "name": "in_struct_binary_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "binary_view"
+    }
+   ],
+   "name": "in_list_binary_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "date_r",
+   "nullable": false,
+   "type": "date32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "date32"
+    }
+   ],
+   "name": "in_struct_date_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "date32"
+    }
+   ],
+   "name": "in_list_date_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "date_n",
+   "nullable": true,
+   "type": "date32"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "date32"
+    }
+   ],
+   "name": "in_struct_date_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "date32"
+    }
+   ],
+   "name": "in_list_date_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "time_r",
+   "nullable": false,
+   "type": "time64",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "time64",
+     "unit": "us"
+    }
+   ],
+   "name": "in_struct_time_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "time64",
+     "unit": "us"
+    }
+   ],
+   "name": "in_list_time_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "time_n",
+   "nullable": true,
+   "type": "time64",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "time64",
+     "unit": "us"
+    }
+   ],
+   "name": "in_struct_time_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "time64",
+     "unit": "us"
+    }
+   ],
+   "name": "in_list_time_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "timestamp_r",
+   "nullable": false,
+   "type": "timestamp",
+   "tz": "UTC",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": false,
+     "type": "timestamp",
+     "tz": "UTC",
+     "unit": "us"
+    }
+   ],
+   "name": "in_struct_timestamp_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "timestamp",
+     "tz": "UTC",
+     "unit": "us"
+    }
+   ],
+   "name": "in_list_timestamp_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "name": "timestamp_n",
+   "nullable": true,
+   "type": "timestamp",
+   "tz": "UTC",
+   "unit": "us"
+  },
+  {
+   "children": [
+    {
+     "name": "x",
+     "nullable": true,
+     "type": "timestamp",
+     "tz": "UTC",
+     "unit": "us"
+    }
+   ],
+   "name": "in_struct_timestamp_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "timestamp",
+     "tz": "UTC",
+     "unit": "us"
+    }
+   ],
+   "name": "in_list_timestamp_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "extension": "arrow.uuid",
+   "name": "uuid_r",
+   "nullable": false,
+   "storage": {
+    "size": 16,
+    "type": "fixed_size_binary"
+   },
+   "type": "extension"
+  },
+  {
+   "children": [
+    {
+     "extension": "arrow.uuid",
+     "name": "x",
+     "nullable": false,
+     "storage": {
+      "size": 16,
+      "type": "fixed_size_binary"
+     },
+     "type": "extension"
+    }
+   ],
+   "name": "in_struct_uuid_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "extension": "arrow.uuid",
+     "name": "item",
+     "nullable": false,
+     "storage": {
+      "size": 16,
+      "type": "fixed_size_binary"
+     },
+     "type": "extension"
+    }
+   ],
+   "name": "in_list_uuid_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "extension": "arrow.uuid",
+   "name": "uuid_n",
+   "nullable": true,
+   "storage": {
+    "size": 16,
+    "type": "fixed_size_binary"
+   },
+   "type": "extension"
+  },
+  {
+   "children": [
+    {
+     "extension": "arrow.uuid",
+     "name": "x",
+     "nullable": true,
+     "storage": {
+      "size": 16,
+      "type": "fixed_size_binary"
+     },
+     "type": "extension"
+    }
+   ],
+   "name": "in_struct_uuid_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "extension": "arrow.uuid",
+     "name": "item",
+     "nullable": true,
+     "storage": {
+      "size": 16,
+      "type": "fixed_size_binary"
+     },
+     "type": "extension"
+    }
+   ],
+   "name": "in_list_uuid_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "list_r_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "list"
+    }
+   ],
+   "name": "in_struct_list_r_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "list"
+    }
+   ],
+   "name": "in_list_list_r_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "list_r_n",
+   "nullable": true,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "list"
+    }
+   ],
+   "name": "in_struct_list_r_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "list"
+    }
+   ],
+   "name": "in_list_list_r_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "fsl_r_r",
+   "nullable": false,
+   "size": 3,
+   "type": "fixed_size_list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_struct_fsl_r_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_list_fsl_r_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "fsl_r_n",
+   "nullable": true,
+   "size": 3,
+   "type": "fixed_size_list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_struct_fsl_r_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_list_fsl_r_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "string_view"
+    },
+    {
+     "name": "value",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "map_r_r",
+   "nullable": false,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "map"
+    }
+   ],
+   "name": "in_struct_map_r_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "map"
+    }
+   ],
+   "name": "in_list_map_r_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "string_view"
+    },
+    {
+     "name": "value",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "map_r_n",
+   "nullable": true,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "map"
+    }
+   ],
+   "name": "in_struct_map_r_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "map"
+    }
+   ],
+   "name": "in_list_map_r_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "v",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "struct_r_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "struct"
+    }
+   ],
+   "name": "in_struct_struct_r_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "struct"
+    }
+   ],
+   "name": "in_list_struct_r_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "v",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "struct_r_n",
+   "nullable": true,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "struct"
+    }
+   ],
+   "name": "in_struct_struct_r_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": false,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "struct"
+    }
+   ],
+   "name": "in_list_struct_r_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "list_n_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "list"
+    }
+   ],
+   "name": "in_struct_list_n_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "list"
+    }
+   ],
+   "name": "in_list_list_n_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "list_n_n",
+   "nullable": true,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "list"
+    }
+   ],
+   "name": "in_struct_list_n_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "list"
+    }
+   ],
+   "name": "in_list_list_n_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "fsl_n_r",
+   "nullable": false,
+   "size": 3,
+   "type": "fixed_size_list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_struct_fsl_n_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_list_fsl_n_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "fsl_n_n",
+   "nullable": true,
+   "size": 3,
+   "type": "fixed_size_list"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_struct_fsl_n_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "item",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "size": 3,
+     "type": "fixed_size_list"
+    }
+   ],
+   "name": "in_list_fsl_n_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "string_view"
+    },
+    {
+     "name": "value",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "map_n_r",
+   "nullable": false,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "map"
+    }
+   ],
+   "name": "in_struct_map_n_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "map"
+    }
+   ],
+   "name": "in_list_map_n_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "string_view"
+    },
+    {
+     "name": "value",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "map_n_n",
+   "nullable": true,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "map"
+    }
+   ],
+   "name": "in_struct_map_n_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "key",
+       "nullable": false,
+       "type": "string_view"
+      },
+      {
+       "name": "value",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "map"
+    }
+   ],
+   "name": "in_list_map_n_n",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "v",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "struct_n_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": false,
+     "type": "struct"
+    }
+   ],
+   "name": "in_struct_struct_n_r",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": false,
+     "type": "struct"
+    }
+   ],
+   "name": "in_list_struct_n_r",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "v",
+     "nullable": true,
+     "type": "int32"
+    }
+   ],
+   "name": "struct_n_n",
+   "nullable": true,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "x",
+     "nullable": true,
+     "type": "struct"
+    }
+   ],
+   "name": "in_struct_struct_n_n",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "children": [
+      {
+       "name": "v",
+       "nullable": true,
+       "type": "int32"
+      }
+     ],
+     "name": "item",
+     "nullable": true,
+     "type": "struct"
+    }
+   ],
+   "name": "in_list_struct_n_n",
+   "nullable": false,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/uuid.vortex": [
+  {
+   "extension": "arrow.uuid",
+   "name": "id",
+   "nullable": true,
+   "storage": {
+    "size": 16,
+    "type": "fixed_size_binary"
+   },
+   "type": "extension"
+  },
+  {
+   "extension": "arrow.uuid",
+   "name": "nullable_id",
+   "nullable": true,
+   "storage": {
+    "size": 16,
+    "type": "fixed_size_binary"
+   },
+   "type": "extension"
+  }
+ ],
+ "testdata/fixtures/0.96.0/extra/wide.vortex": [
+  {
+   "name": "c000_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c001_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c002_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c003_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c004_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c005_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c006_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c007_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c008_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c009_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c010_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c011_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c012_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c013_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c014_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c015_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c016_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c017_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c018_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c019_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c020_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c021_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c022_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c023_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c024_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c025_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c026_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c027_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c028_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c029_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c030_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c031_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c032_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c033_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c034_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c035_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c036_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c037_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c038_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c039_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c040_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c041_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c042_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c043_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c044_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c045_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c046_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c047_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c048_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c049_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c050_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c051_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c052_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c053_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c054_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c055_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c056_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c057_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c058_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c059_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c060_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c061_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c062_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c063_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c064_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c065_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c066_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c067_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c068_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c069_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c070_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c071_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c072_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c073_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c074_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c075_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c076_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c077_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c078_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c079_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c080_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c081_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c082_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c083_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c084_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c085_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c086_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c087_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c088_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c089_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c090_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c091_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c092_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c093_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c094_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c095_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c096_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c097_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c098_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c099_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c100_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c101_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c102_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c103_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c104_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c105_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c106_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c107_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c108_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c109_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c110_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c111_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c112_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c113_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c114_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c115_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c116_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c117_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c118_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c119_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c120_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c121_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c122_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c123_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c124_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c125_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c126_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c127_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c128_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c129_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c130_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c131_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c132_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c133_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c134_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c135_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c136_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c137_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c138_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c139_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c140_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c141_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c142_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c143_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c144_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c145_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c146_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c147_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c148_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c149_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c150_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c151_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c152_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c153_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c154_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c155_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c156_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c157_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c158_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c159_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c160_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c161_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c162_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c163_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c164_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c165_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c166_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c167_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c168_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c169_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c170_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c171_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c172_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c173_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c174_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c175_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c176_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c177_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c178_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c179_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c180_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c181_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c182_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c183_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c184_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c185_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c186_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c187_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c188_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c189_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c190_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c191_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c192_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c193_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c194_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c195_nullable",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c196_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "c197_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "c198_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "c199_nullable",
+   "nullable": true,
+   "type": "int64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/fixed_size_list.vortex": [
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "float64"
+    }
+   ],
+   "name": "vectors",
+   "nullable": false,
+   "size": 3,
+   "type": "fixed_size_list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "nullable_vectors",
+   "nullable": true,
+   "size": 2,
+   "type": "fixed_size_list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/for.vortex": [
+  {
+   "name": "clustered_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "clustered_u64",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "clustered_i64",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "negative_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "nullable_i32",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "clustered_i16",
+   "nullable": false,
+   "type": "int16"
+  },
+  {
+   "name": "constant_offsets",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "zero_crossing_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "far_outlier_i64",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "near_max_u64",
+   "nullable": false,
+   "type": "uint64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/fsst.vortex": [
+  {
+   "name": "urls",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "logs",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "nullable_urls",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "short_strs",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "empty_and_unicode",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "suffix_shared",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "high_entropy",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "all_null_clustered",
+   "nullable": true,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/0.96.0/list.vortex": [
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "int_list",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "string_view"
+    }
+   ],
+   "name": "str_list",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "nullable_int_list",
+   "nullable": true,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/listview.vortex": [
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "int_listview",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "string_view"
+    }
+   ],
+   "name": "str_listview",
+   "nullable": false,
+   "type": "list"
+  },
+  {
+   "children": [
+    {
+     "name": "item",
+     "nullable": false,
+     "type": "int32"
+    }
+   ],
+   "name": "nullable_int_listview",
+   "nullable": true,
+   "type": "list"
+  }
+ ],
+ "testdata/fixtures/0.96.0/map.vortex": [
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "int32"
+    },
+    {
+     "name": "value",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "attrs",
+   "nullable": false,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "string_view"
+    },
+    {
+     "name": "value",
+     "nullable": false,
+     "type": "int64"
+    }
+   ],
+   "name": "sorted_attrs",
+   "nullable": false,
+   "type": "map"
+  },
+  {
+   "children": [
+    {
+     "name": "key",
+     "nullable": false,
+     "type": "int32"
+    },
+    {
+     "name": "value",
+     "nullable": true,
+     "type": "string_view"
+    }
+   ],
+   "name": "nullable_attrs",
+   "nullable": true,
+   "type": "map"
+  }
+ ],
+ "testdata/fixtures/0.96.0/null.vortex": [
+  {
+   "name": "nulls",
+   "nullable": true,
+   "type": "null"
+  },
+  {
+   "name": "ids",
+   "nullable": false,
+   "type": "int32"
+  }
+ ],
+ "testdata/fixtures/0.96.0/pco.vortex": [
+  {
+   "name": "irregular_i64",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "smooth_f64",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "pattern_u32",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "nullable_f32",
+   "nullable": true,
+   "type": "float32"
+  },
+  {
+   "name": "negative_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "constant_u16",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "spike_outliers",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "narrow_i16",
+   "nullable": false,
+   "type": "int16"
+  }
+ ],
+ "testdata/fixtures/0.96.0/primitives.vortex": [
+  {
+   "name": "u8",
+   "nullable": false,
+   "type": "uint8"
+  },
+  {
+   "name": "u16",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "u32",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "u64",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "i64",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "f32",
+   "nullable": false,
+   "type": "float32"
+  },
+  {
+   "name": "f64",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "nullable_i32",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "f32_special",
+   "nullable": false,
+   "type": "float32"
+  },
+  {
+   "name": "f64_special",
+   "nullable": false,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/rle.vortex": [
+  {
+   "name": "runs_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "single_run",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "nullable_runs",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "alternating_singletons",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "exact_boundary_runs",
+   "nullable": false,
+   "type": "uint16"
+  },
+  {
+   "name": "giant_final_run",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "all_null_i32",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "short_runs_u8",
+   "nullable": false,
+   "type": "uint8"
+  }
+ ],
+ "testdata/fixtures/0.96.0/runend.vortex": [
+  {
+   "name": "run_values",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "statuses",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "uniform_runs",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "bool_runs",
+   "nullable": false,
+   "type": "bool"
+  },
+  {
+   "name": "nullable_runs",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "single_run",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "alternating_singletons",
+   "nullable": false,
+   "type": "int16"
+  }
+ ],
+ "testdata/fixtures/0.96.0/sequence.vortex": [
+  {
+   "name": "row_ids",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "stepped",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "offset",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "decreasing",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "large_step",
+   "nullable": false,
+   "type": "uint32"
+  },
+  {
+   "name": "zero_step",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "zero_crossing",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "near_overflow",
+   "nullable": false,
+   "type": "uint64"
+  },
+  {
+   "name": "small_negative_i16",
+   "nullable": false,
+   "type": "int16"
+  },
+  {
+   "name": "nullable_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "nullable_u32",
+   "nullable": true,
+   "type": "uint32"
+  }
+ ],
+ "testdata/fixtures/0.96.0/sparse.vortex": [
+  {
+   "name": "sparse_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "sparse_str",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "sparse_bool",
+   "nullable": true,
+   "type": "bool"
+  },
+  {
+   "name": "sparse_f64",
+   "nullable": true,
+   "type": "float64"
+  },
+  {
+   "name": "sparse_boundary",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "explicit_fill_values",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "all_default",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "clustered_edges",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "almost_dense",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "mixed_null_and_values",
+   "nullable": true,
+   "type": "int32"
+  }
+ ],
+ "testdata/fixtures/0.96.0/struct_nested.vortex": [
+  {
+   "children": [
+    {
+     "name": "a",
+     "nullable": false,
+     "type": "int32"
+    },
+    {
+     "name": "b",
+     "nullable": false,
+     "type": "string_view"
+    }
+   ],
+   "name": "inner",
+   "nullable": false,
+   "type": "struct"
+  },
+  {
+   "children": [
+    {
+     "name": "c",
+     "nullable": false,
+     "type": "int64"
+    },
+    {
+     "name": "d",
+     "nullable": false,
+     "type": "float32"
+    }
+   ],
+   "name": "nullable_inner",
+   "nullable": true,
+   "type": "struct"
+  },
+  {
+   "name": "value",
+   "nullable": false,
+   "type": "float64"
+  }
+ ],
+ "testdata/fixtures/0.96.0/varbin.vortex": [
+  {
+   "name": "text",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "nullable_text",
+   "nullable": true,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/0.96.0/varbinview.vortex": [
+  {
+   "name": "text",
+   "nullable": false,
+   "type": "binary_view"
+  },
+  {
+   "name": "nullable_text",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "long_text",
+   "nullable": false,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/0.96.0/zigzag.vortex": [
+  {
+   "name": "alternating_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "small_i64",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "deltas_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "small_i16",
+   "nullable": false,
+   "type": "int16"
+  },
+  {
+   "name": "small_i8",
+   "nullable": false,
+   "type": "int8"
+  },
+  {
+   "name": "nullable_zigzag",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "extremes_i32",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "zero_heavy_outliers",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "repeated_negative",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "zero_crossing",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "head_tail_nulls",
+   "nullable": true,
+   "type": "int32"
+  }
+ ],
+ "testdata/fixtures/0.96.0/zstd.vortex": [
+  {
+   "name": "ints",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "floats",
+   "nullable": false,
+   "type": "float64"
+  },
+  {
+   "name": "nullable_i64",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "utf8",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "nullable_utf8",
+   "nullable": true,
+   "type": "string_view"
+  },
+  {
+   "name": "all_zeros",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "all_null_i32",
+   "nullable": true,
+   "type": "int32"
+  },
+  {
+   "name": "pseudo_random",
+   "nullable": false,
+   "type": "uint32"
+  }
+ ],
+ "testdata/fixtures/compat/0.60.0/stats.vortex": [
+  {
+   "name": "a",
+   "nullable": true,
+   "type": "int64"
+  },
+  {
+   "name": "s",
+   "nullable": true,
+   "type": "string_view"
+  }
+ ],
+ "testdata/fixtures/compat/0.86.0/tpch_orders.regular.vortex": [
+  {
+   "name": "o_orderkey",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "o_custkey",
+   "nullable": false,
+   "type": "int64"
+  },
+  {
+   "name": "o_orderstatus",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "o_totalprice",
+   "nullable": false,
+   "precision": 15,
+   "scale": 2,
+   "type": "decimal128"
+  },
+  {
+   "name": "o_orderdate",
+   "nullable": false,
+   "type": "date32"
+  },
+  {
+   "name": "o_orderpriority",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "o_clerk",
+   "nullable": false,
+   "type": "string_view"
+  },
+  {
+   "name": "o_shippriority",
+   "nullable": false,
+   "type": "int32"
+  },
+  {
+   "name": "o_comment",
+   "nullable": false,
+   "type": "string_view"
+  }
+ ]
+}

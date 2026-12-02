@@ -93,7 +93,9 @@ func Values[T Number](c *Column) ([]T, error)
     Values returns the values of a numeric column as a slice of T, null rows
     included (their value is unspecified: check Null). It returns an error,
     naming both types, when the column is not a T. A f16 column is read as
-    float32. The slice is a view, valid for the iteration.
+    float32, or as uint16 for its 16 bits (the float16 of Arrow); int16 is
+    refused. The slice is a view, valid for the iteration, except for the
+    float32 of a f16 column, which is a copy.
 
 
 TYPES
@@ -161,6 +163,14 @@ func (c *Column) Variant(i int) (any, error)
     file is damaged. It panics when the column is not a Variant, and when i is
     out of range.
 
+func (c *Column) VariantBytes(i int) (metadata, value []byte, err error)
+    VariantBytes returns the Parquet Variant encoding of row i of a Variant
+    column: its metadata and its value, both nil for a null row. When the column
+    stores the row unshredded the bytes are a view, valid until the next batch;
+    when it is shredded they are re-encoded, a copy. An error means the value of
+    the file is damaged. It panics when the column is not a Variant, and when i
+    is out of range.
+
 type Compression uint8
     Compression is how much effort the writer spends to make the file smaller.
 
@@ -221,6 +231,13 @@ func OfStruct(fields ...Data) Data
     OfStruct is the values of a struct column: one Data per field, of the same
     length.
 
+func OfVariantBytes(metadata, value [][]byte) Data
+    OfVariantBytes is the values of a Variant column given in the Parquet
+    Variant encoding: one metadata and one value per row, both nil for a null
+    row. Write checks each pair, the metadata must parse and the value decode
+    against it, and returns an error naming the row otherwise. The bytes are
+    written as they are.
+
 func OfVariants(vals []any) Data
     OfVariants is the values of a Variant column, one of: nil (a null row),
     bool, any Go integer (an unsigned one up to the largest int64), float32,
@@ -250,6 +267,14 @@ func DecimalFromBig(v *big.Int) (Decimal, error)
 func DecimalFromInt64(v int64) Decimal
     DecimalFromInt64 returns the decimal whose unscaled value is v.
 
+func DecimalFromWords(w [4]uint64) Decimal
+    DecimalFromWords returns the decimal of the 256 bits w, least significant
+    word first, in two's complement. Every [4]uint64 is a valid number,
+    so it returns no error. A decimal128 whose words are lo and hi is
+    DecimalFromWords([4]uint64{lo, hi, s, s}), with s the sign extension of hi,
+    that is uint64(int64(hi) >> 63). A value outside the precision of its column
+    is an error of Write.
+
 func (d Decimal) Big() *big.Int
     Big returns the value as a new big.Int.
 
@@ -264,6 +289,11 @@ func (d Decimal) Text(scale int) string
     Text prints the value with the point scale digits from the right: the
     sign when negative, the digits, no exponent. A negative scale adds zeros:
     the value is multiplied by 10^-scale.
+
+func (d Decimal) Words() [4]uint64
+    Words returns the 256 bits of the value, least significant word first,
+    in two's complement: the words an Arrow decimal128 (the first two) or
+    decimal256 stores. It does not allocate.
 
 type Expr struct {
 	// Has unexported fields.

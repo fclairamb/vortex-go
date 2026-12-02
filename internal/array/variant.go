@@ -177,6 +177,25 @@ func (a *Array) VariantValue(i int, dec variant.DecimalFunc) (any, error) {
 	return v, err
 }
 
+// VariantRaw returns the stored metadata and value of row i when the array holds them
+// unshredded, as views, and false when it does not (shredded) or the row has no value.
+func (a *Array) VariantRaw(i int) (meta, value []byte, ok bool) {
+	j := i + a.VOff
+	d := a.Var
+	switch {
+	case d.Parts != nil:
+		p := d.Parts[0]
+		for k := 1; j >= p.Len; k++ {
+			j -= p.Len
+			p = d.Parts[k]
+		}
+		return p.VariantRaw(j)
+	case d.Shredded != nil || d.Typed != nil || d.Value == nil || d.Value.Null(j):
+		return nil, nil, false
+	}
+	return d.Metadata.bytes(j), d.Value.bytes(j), true
+}
+
 // bytes returns the bytes of row j of a Utf8 or Binary array.
 func (a *Array) bytes(j int) []byte { return a.Data[a.Starts[j]:a.Ends[j]] }
 

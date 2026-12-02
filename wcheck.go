@@ -248,6 +248,9 @@ func checkVariants(path string, t Type, d Data) error {
 	if err := want(path, t, d, d.kind == dVars); err != nil {
 		return err
 	}
+	if d.vbins != nil {
+		return checkVariantBytes(path, d)
+	}
 	for i, v := range d.vars {
 		if err := variantChecker.Check(v); err != nil {
 			return wcheckf(path, "row %d: %v", i, err)
@@ -392,4 +395,25 @@ func variantDecimalOf(v any) ([]byte, int, bool) {
 	}
 	le := d.Value.le()
 	return le[:], d.Scale, true
+}
+
+// checkVariantBytes checks the metadata and value pairs of OfVariantBytes: both nil for a null
+// row, else a metadata that parses and a value that decodes against it.
+func checkVariantBytes(path string, d Data) error {
+	if len(d.vbins) != len(d.bins) {
+		return wcheckf(path, "OfVariantBytes has %d metadata and %d values", len(d.bins), len(d.vbins))
+	}
+	for i, m := range d.bins {
+		v := d.vbins[i]
+		if isNull(d.nulls, i) && m == nil && v == nil {
+			continue
+		}
+		if m == nil || v == nil {
+			return wcheckf(path, "row %d: a metadata or a value is nil, but not both", i)
+		}
+		if _, err := variant.Decode(m, v, variantDecimal); err != nil {
+			return wcheckf(path, "row %d: %v", i, err)
+		}
+	}
+	return nil
 }

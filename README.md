@@ -182,10 +182,39 @@ Some identifiers are read and never written, each for a reason: see the writer s
 every merge to `main`, with the Rust reference measured on the same machine, in the
 `bench-data` branch. `make bench` runs the Go benchmarks, `make bench-json` all three harnesses.
 
+## Arrow
+
+The adapter is a module of its own, so that arrow-go stays out of the dependencies above:
+
+```bash
+go get github.com/fclairamb/vortex-go/arrow
+```
+
+Read a filtered scan as Arrow records, here straight into a new file (`ExampleNewRecordReader_toWriter`
+in `arrow/example_test.go`; `NewWriter` takes records one by one):
+
+<!-- arrow-example:begin -->
+```go
+r, err := vortexarrow.NewRecordReader(ctx, f, vortexarrow.ReadOptions{
+    Query:   vortex.Query{Filter: vortex.Col("id").Gt(int64(2))},
+    Columns: []string{"name"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+defer r.Release()
+// r is an array.RecordReader: it goes straight into WriteRecords.
+err = vortexarrow.WriteRecords(out, r, vortex.WriteOptions{})
+```
+<!-- arrow-example:end -->
+
+Records are reference counted and independent of the scan. See
+[docs/interface.md](docs/interface.md#arrow).
+
 ## Limits
 
 - No query engine: projection and filters only, no joins, no aggregations.
-- No Arrow in the core module, no `preview` or `unstable` edition, no third-party encodings.
+- No Arrow in the core module (the nested module `arrow/` has the adapter), no `preview` or `unstable` edition, no third-party encodings.
 - Our files are not byte-identical to the Rust writer's: the format leaves the choice of
   encodings to the writer. They are at most 10% larger on TPC-H and ClickBench.
 

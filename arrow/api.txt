@@ -1,0 +1,118 @@
+package vortexarrow // import "github.com/fclairamb/vortex-go/arrow"
+
+Package vortexarrow converts between Vortex and Apache Arrow: the types of a
+schema, in both directions. Import it under its name, the last element of the
+path being "arrow":
+
+    import vortexarrow "github.com/fclairamb/vortex-go/arrow"
+
+NewRecordReader reads a scan as Arrow records, NewWriter and WriteRecords write
+Arrow records into a Vortex file.
+
+A Vortex type with no Arrow equivalent, and an Arrow type with no Vortex
+equivalent, is an error naming the field, never a silent conversion. The module
+has no cgo and imports only the pure Go packages of arrow-go, not its extensions
+package.
+
+FUNCTIONS
+
+func FromArrowField(f arrow.Field) (vortex.Type, error)
+    FromArrowField returns the Vortex type of an Arrow field: it is nullable
+    when the field is. The dictionary and run-end encoded types give the type of
+    their values.
+
+func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
+    FromArrowSchema returns the Vortex schema of an Arrow schema. A type with no
+    Vortex equivalent is an error that names the field and the type.
+
+func NewRecordReader(ctx context.Context, f *vortex.File, o ReadOptions) (
+	array.RecordReader, error)
+    NewRecordReader returns a reader of the records of a scan of f, one record
+    a batch, with the Arrow schema of the projected columns. A column that
+    does not exist, or whose type has no Arrow equivalent, is an error here,
+    before any read. The reader copies the values into buffers of the allocator,
+    so a record is valid after the next call to Next, until it is released.
+
+    The scan runs on the goroutine that calls Next. Release the reader, also
+    when it is not read to the end: that stops the scan. The reader is not safe
+    for concurrent use, except Retain and Release.
+
+func ReadTable(ctx context.Context, f *vortex.File, o ReadOptions) (
+	arrow.Table, error)
+    ReadTable reads every record of the scan into a table, for tests and small
+    files.
+
+func ToArrowField(name string, t vortex.Type, o TypeOptions) (arrow.Field, error)
+    ToArrowField returns the Arrow field of a Vortex type: its nullability is
+    the one of the type.
+
+func ToArrowSchema(s *vortex.Schema, o TypeOptions) (*arrow.Schema, error)
+    ToArrowSchema returns the Arrow schema of a Vortex schema. A type with no
+    Arrow equivalent is an error that names the field.
+
+func UUIDType() arrow.ExtensionType
+    UUIDType returns the Arrow extension type "arrow.uuid", with a storage of
+    fixed_size_binary(16), which a Vortex uuid maps to. To build a schema by
+    hand.
+
+func VariantType() arrow.ExtensionType
+    VariantType returns the Arrow extension type "arrow.parquet.variant",
+    with a storage of struct<metadata: binary, value: binary>, which a Vortex
+    variant maps to. To build a schema by hand.
+
+func WriteRecords(w io.Writer, r array.RecordReader, o vortex.WriteOptions) error
+    WriteRecords writes every record of r, then closes the writer (not w).
+    It does not release r.
+
+
+TYPES
+
+type ReadOptions struct {
+	// Query is passed to File.Scan as it is: the filter, the rows and the stats.
+	Query vortex.Query
+	// Columns is the projection, passed to File.Scan: every column when empty.
+	Columns []string
+	// Allocator allocates the buffers of the records. Nil is memory.DefaultAllocator.
+	Allocator memory.Allocator
+	// Types are the options of the type mapping.
+	Types TypeOptions
+}
+    ReadOptions are the options of NewRecordReader.
+
+type TypeOptions struct {
+	// ViewTypes maps utf8 and binary to string_view and binary_view, as the reference does,
+	// instead of string and binary.
+	ViewTypes bool
+}
+    TypeOptions are the options of the mapping, shared by the reader and the
+    writer.
+
+type Writer struct {
+	// Has unexported fields.
+}
+    Writer writes Arrow records into a Vortex file. The Arrow schema metadata
+    is not written: use WriteOptions.Metadata or SetMetadata. It is not safe for
+    concurrent use.
+
+func NewWriter(w io.Writer, s *arrow.Schema, o vortex.WriteOptions) (*Writer, error)
+    NewWriter returns a Writer of a file with the Vortex schema of s (see
+    FromArrowSchema). A field with no Vortex equivalent is an error that names
+    it. Nothing is written until the first Write or Close.
+
+func (w *Writer) Close() error
+    Close writes the footer, see vortex.Writer.Close. It does not close the
+    io.Writer. After an error of Write it returns that error.
+
+func (w *Writer) SetMetadata(key string, value []byte) error
+    SetMetadata adds an entry to the user metadata of the file, see
+    vortex.Writer.SetMetadata.
+
+func (w *Writer) Write(rec arrow.RecordBatch) error
+    Write adds the rows of a record. Its schema must be the one of the Writer,
+    metadata aside: the error names the first field that differs. A null in a
+    field the schema declares non-nullable is an error that names the field and
+    the row, Arrow allows it in the buffers and Vortex does not. The values
+    are given to the core writer as views of the Arrow buffers where the
+    layouts agree, which keeps none of them when Write returns. After an error,
+    the writer is closed for writing, and Close returns that error.
+

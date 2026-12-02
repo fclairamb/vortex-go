@@ -3,9 +3,11 @@ package vortex
 import (
 	"fmt"
 	"reflect"
+	"slices"
 
 	"github.com/fclairamb/vortex-go/internal/array"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
+	"github.com/fclairamb/vortex-go/internal/variant"
 )
 
 // Number is the set of the Go types a numeric column can be read as.
@@ -157,6 +159,34 @@ func (c *Column) Variant(i int) (any, error) {
 	return c.arr.VariantValue(i, variantDecimal)
 }
 
+// VariantBytes returns the Parquet Variant encoding of row i of a Variant column: its metadata
+// and its value, both nil for a null row. When the column stores the row unshredded the bytes
+// are a view, valid until the next batch; when it is shredded they are re-encoded, a copy. An
+// error means the value of the file is damaged. It panics when the column is not a Variant,
+// and when i is out of range.
+func (c *Column) VariantBytes(i int) (metadata, value []byte, err error) {
+	if c.typ.kind != Variant {
+		panic(fmt.Sprintf("vortex: VariantBytes on a column of type %s", c.typ))
+	}
+	c.checkRow(i)
+	if c.arr.Null(i) {
+		return nil, nil, nil
+	}
+	if m, v, ok := c.arr.VariantRaw(i); ok {
+		return m, v, nil
+	}
+	x, err := c.arr.VariantValue(i, variantDecimal)
+	if err != nil {
+		return nil, nil, err
+	}
+	enc := variant.Encoder{Decimal: variantDecimalOf}
+	m, v, err := enc.Encode(x)
+	if err != nil {
+		return nil, nil, fmt.Errorf("%w: %v", ErrCorrupt, err)
+	}
+	return slices.Clone(m), slices.Clone(v), nil
+}
+
 var ptypeOfGo = map[reflect.Kind]array.PType{
 	reflect.Int8: array.I8, reflect.Int16: array.I16, reflect.Int32: array.I32, reflect.Int64: array.I64,
 	reflect.Uint8: array.U8, reflect.Uint16: array.U16, reflect.Uint32: array.U32, reflect.Uint64: array.U64,
@@ -165,7 +195,9 @@ var ptypeOfGo = map[reflect.Kind]array.PType{
 
 // Values returns the values of a numeric column as a slice of T, null rows included (their
 // value is unspecified: check Null). It returns an error, naming both types, when the column
-// is not a T. A f16 column is read as float32. The slice is a view, valid for the iteration.
+// is not a T. A f16 column is read as float32, or as uint16 for its 16 bits (the float16 of
+// Arrow); int16 is refused. The slice is a view, valid for the iteration, except for the
+// float32 of a f16 column, which is a copy.
 func Values[T Number](c *Column) ([]T, error) {
 	if c.arr.Skipped != nil {
 		return nil, c.arr.Skipped
@@ -175,10 +207,11 @@ func Values[T Number](c *Column) ([]T, error) {
 	if have.Kind == array.Decimal && want == array.I64 && c.typ.precision <= maxInt64Digits {
 		return decimalValues[T](c)
 	}
-	if have.Kind != array.Prim || (have.PType != want && (have.PType != array.F16 || want != array.F32)) {
+	f16Read := have.PType == array.F16 && (want == array.F32 || want == array.U16)
+	if have.Kind != array.Prim || (have.PType != want && !f16Read) {
 		return nil, fmt.Errorf("vortex: Values[%s] on a column of type %s", reflect.TypeFor[T](), c.typ)
 	}
-	if have.PType == array.F16 {
+	if have.PType == array.F16 && want == array.F32 {
 		return unsafex.Slice[T](halves(c.arr.Data)), nil
 	}
 	return unsafex.Slice[T](c.arr.Data), nil

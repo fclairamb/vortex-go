@@ -189,7 +189,7 @@ it is out of scope.
 | Null | none, leave it out | `Null(i)` is always true |
 | Bool | `bool` | `Bool(i)` |
 | `u8` to `u64`, `i8` to `i64`, `f32`, `f64` | the same Go type | `Values[T]` |
-| `f16` | `float32` | `Values[float32]` |
+| `f16` | `float32`, or `uint16` for the 16 bits | `Values[float32]`, `Values[uint16]` |
 | Decimal, precision up to 18 | `int64`, the unscaled value, or `vortex.Decimal` | `Values[int64]`, or `Decimal(i)` |
 | Decimal, precision 19 to 76 | `vortex.Decimal` | `Decimal(i)` |
 | Utf8 | `string` (copies) or `[]byte` (view) | `Bytes(i)` |
@@ -223,7 +223,9 @@ it is out of scope.
   `DecimalFromBig` error (`ErrDecimalRange`) means the value is outside -2^255 to 2^255-1.
 - **Decimals keep their scale in the schema**, not in each value. A `vortex.Decimal` is the
   unscaled value on 256 bits: 32 bytes, no allocation. `Text(scale)` prints it, `Big()`
-  allocates.
+  allocates. `Words()` and `DecimalFromWords([4]uint64)` give and take the 256 bits, least
+  significant word first, in two's complement, without allocating: the words of an Arrow
+  `decimal128` (the first two, the others being the sign extension) or `decimal256`.
 - **The writer mirrors the table.** `Data` has the physical shape and the `*Schema` gives
   the logical type: `Of[int64]` for a timestamp, `OfBytes` for a UUID,
   `OfList(offsets, OfStruct(keys, values))` for a map, `OfVariants([]any)` for a Variant.
@@ -231,7 +233,11 @@ it is out of scope.
   `Column.Variant(i) (any, error)` decodes one value at the column level. It allocates, and
   the error is a damaged value: the bytes of a Variant are only parsed when a row is asked
   for. A decimal inside a Variant is `VariantDecimal{Value Decimal; Scale int}`: a Variant
-  gives each decimal its own scale.
+  gives each decimal its own scale. `Column.VariantBytes(i)` gives the Parquet Variant
+  encoding of a row (`metadata`, `value`, both nil for a null row): a view when the column
+  stores the row unshredded, a re-encoded copy otherwise. `OfVariantBytes(metadata, value)`
+  writes such pairs as they are; `Write` checks that each parses and names the row if not.
+  `Values[uint16]` on a `f16` column gives its 16 bits, as the float16 of Arrow stores them.
 - **Variants are written unshredded.** `VariantType()` and `OfVariants(vals []any)`: `nil` is a
   null row, and a value is a `bool`, any Go integer or float (widened, an unsigned integer up
   to the largest `int64`), a `string`, a `[]byte`, a `time.Time` (a timestamp in microseconds,
@@ -287,6 +293,56 @@ it is out of scope.
   small for `*os.File` and memory (4 KiB, reads of 1 MiB at most), large for anything else
   (1 MiB, reads of 16 MiB at most). A reader that returns fewer bytes without an error is
   called again for the rest.
+
+## Arrow
+
+The adapter is the nested module `arrow/`, package `vortexarrow`
+(`go get github.com/fclairamb/vortex-go/arrow`). It is a module of its own so that arrow-go
+never enters the root `go.mod`, and it has its own tags, `arrow/vX.Y.Z`.
+
+```go
+func NewRecordReader(ctx context.Context, f *vortex.File, o ReadOptions) (array.RecordReader, error)
+func ReadTable(ctx context.Context, f *vortex.File, o ReadOptions) (arrow.Table, error)
+func NewWriter(w io.Writer, s *arrow.Schema, o vortex.WriteOptions) (*Writer, error)
+func (w *Writer) Write(rec arrow.RecordBatch) error
+func (w *Writer) SetMetadata(key string, value []byte) error
+func (w *Writer) Close() error
+func WriteRecords(w io.Writer, r array.RecordReader, o vortex.WriteOptions) error
+func ToArrowSchema(s *vortex.Schema, o TypeOptions) (*arrow.Schema, error)
+func FromArrowSchema(s *arrow.Schema) (*vortex.Schema, error)
+```
+
+`ReadOptions` holds the `Query` and `Columns` passed to `File.Scan`, an `Allocator` and the
+`TypeOptions`. Each batch of the scan is one record. A runnable version is `ExampleNewRecordReader`
+in `arrow/example_test.go`.
+
+| Vortex | Arrow |
+|---|---|
+| null, bool, int8-64, uint8-64, float16-64 | the same (`float16` is Arrow's `float16`) |
+| utf8, binary | string, binary (`ViewTypes`: string_view, binary_view) |
+| decimal, precision up to 38 | decimal128 |
+| decimal, precision 39 to 76 | decimal256 |
+| list, fixed-size list | list, fixed_size_list |
+| map | map |
+| struct | struct |
+| date (day, ms) | date32, date64 |
+| time (s, ms) / (us, ns) | time32 / time64 |
+| timestamp, with its zone | timestamp, with its zone |
+| uuid | extension `arrow.uuid` on fixed_size_binary(16) |
+| variant | extension `arrow.parquet.variant` on struct<metadata, value> |
+
+Going the other way, large_string, large_binary and the view types give utf8 and binary;
+dictionary and run-end encoded types give the type of their values; any other type, and any
+other extension type, is an error that names the field and wraps `errors.ErrUnsupported`.
+
+**Lifetime.** The values are copied into Arrow buffers of the allocator: a record is reference counted and
+independent of the scan and of the file, which can be closed. It stays valid after the next
+`Next`, until it is released. The reader's last `Release` ends the scan, also when it was not
+read to the end.
+
+**Why a separate module.** arrow-go has about 70 modules in its graph. The core module has one
+dependency and no cgo, and that is a promise. The adapter checks its own gates (`make
+arrow-check`): the same coverage, no cgo, and a list of the modules it may link.
 
 ## Why this shape
 

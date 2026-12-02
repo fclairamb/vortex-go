@@ -10,6 +10,7 @@ and sorted keys, so running it twice gives byte-identical files.
 """
 import hashlib
 import json
+import os
 import operator
 import re
 import struct
@@ -467,14 +468,74 @@ def check(folder):
     return bad
 
 
+def arrow_type_json(t):
+    """The Arrow type of the reference, in the form the Go tests of arrow/ build from the type
+    of the adapter: a name, its parameters and its child fields. keys_sorted is left out: the
+    core has no such flag."""
+    if isinstance(t, pa.BaseExtensionType):
+        return {"type": "extension", "extension": t.extension_name,
+                "storage": arrow_type_json(t.storage_type)}
+    out = {"type": {"double": "float64", "float": "float32", "halffloat": "float16"}.get(str(t), str(t))}
+    if pa.types.is_date(t):
+        out["type"] = "date32" if pa.types.is_date32(t) else "date64"
+    elif pa.types.is_decimal(t):
+        out["type"] = "decimal128" if pa.types.is_decimal128(t) else "decimal256"
+        out["precision"], out["scale"] = t.precision, t.scale
+    elif pa.types.is_timestamp(t):
+        out["type"], out["unit"], out["tz"] = "timestamp", t.unit, t.tz or ""
+    elif pa.types.is_time(t):
+        out["type"] = "time32" if pa.types.is_time32(t) else "time64"
+        out["unit"] = t.unit
+    elif pa.types.is_fixed_size_list(t):
+        out["type"], out["size"] = "fixed_size_list", t.list_size
+    elif pa.types.is_map(t):
+        out["type"] = "map"
+    elif pa.types.is_list(t):
+        out["type"] = "list"
+    elif pa.types.is_struct(t):
+        out["type"] = "struct"
+    elif pa.types.is_fixed_size_binary(t):
+        out["type"], out["size"] = "fixed_size_binary", t.byte_width
+    if pa.types.is_map(t):
+        out["children"] = [arrow_field_json(t.key_field), arrow_field_json(t.item_field)]
+    elif pa.types.is_nested(t):
+        out["children"] = [arrow_field_json(t.field(i)) for i in range(t.num_fields)]
+    return out
+
+
+def arrow_field_json(f):
+    d = arrow_type_json(f.type)
+    d["name"], d["nullable"] = f.name, f.nullable
+    return d
+
+
+def arrow_schemas(paths):
+    """The Arrow schema of the reference (dtype.to_arrow_schema()) of every file, by file name."""
+    out = {}
+    for p in paths:
+        f = vx.open(p)
+        try:
+            schema = f.dtype.to_arrow_schema()
+        except Exception as e:  # a dtype the reference does not convert
+            out[os.path.relpath(p)] = {"error": str(e).replace("\n", " ")}
+            continue
+        out[os.path.relpath(p)] = [arrow_field_json(schema.field(i)) for i in range(len(schema))]
+    return out
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] == "expected" and len(argv) > 2:
         for p in argv[2:]:
             write_expected(p)
         return 0
+    if len(argv) >= 4 and argv[1] == "arrow-schemas":
+        with open(argv[2], "w", encoding="utf-8", newline="\n") as fh:
+            json.dump(arrow_schemas(argv[3:]), fh, sort_keys=True, indent=1, ensure_ascii=True)
+            fh.write("\n")
+        return 0
     if len(argv) == 3 and argv[1] == "check":
         return min(check(argv[2]), 255)
-    sys.stderr.write("usage: oracle.py expected FILE... | oracle.py check DIR\n")
+    sys.stderr.write("usage: oracle.py expected FILE... | oracle.py arrow-schemas OUT FILE... | oracle.py check DIR\n")
     return 2
 
 
