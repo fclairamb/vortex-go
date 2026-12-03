@@ -4,8 +4,8 @@ github.com/apache/arrow-go/v18 v18.9.0 h1:o+CdPvv7G7tXRc3UCq7sAkMOEEzvPFhunnWPMt
 github.com/apache/arrow-go/v18 v18.9.0/go.mod h1:QbEIuSG88lfEwkBfq1OKoZ5/aFXLObsS2awz9F5OKak=
 github.com/apache/thrift v0.25.0 h1:6LLlvoPjy8Cc/0b5TYRcTR3RZa2W0at3WQRcOkDwVGs=
 github.com/apache/thrift v0.25.0/go.mod h1:4lwyToijD9T70w7GlevFk7FnpY60Wv8I8krMkF6FkAo=
-github.com/fclairamb/vortex-go v0.3.0 h1:V5+es1Q02HiGkxC4oFq4h3DvCUkm5n4dAE4ntEOwM+E=
-github.com/fclairamb/vortex-go v0.3.0/go.mod h1:Hw1pSXivpPKJtP4dRPukm4qrr9R3AC1j7UCRjfxADB4=
+github.com/fclairamb/vortex-go v0.4.1 h1:cBOZb5FupZEy50WPfD7jJ5qIcLxgSs0X7bkk5OC0h6M=
+github.com/fclairamb/vortex-go v0.4.1/go.mod h1:Hw1pSXivpPKJtP4dRPukm4qrr9R3AC1j7UCRjfxADB4=
 github.com/goccy/go-json v0.12.0 h1:pD+oWouAiz4yruwXIt/iT+lOMeyhr1aTtxzaMP/RgVI=
 github.com/goccy/go-json v0.12.0/go.mod h1:3NdmfEkZlB7YI5UFw/qdFKq8XN1aiWR0YyRPWZNQltY=
 github.com/google/flatbuffers v25.12.19+incompatible h1:haMV2JRRJCe1998HeW/p0X9UaMTK6SDo0ffLn2+DbLs=
