@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/apache/arrow-go/v18 v18.9.0
-	github.com/fclairamb/vortex-go v0.3.0
+	github.com/fclairamb/vortex-go v0.4.1
 )
 
 require (
