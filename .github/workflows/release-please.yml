@@ -19,6 +19,6 @@ jobs:
       # read and write; gopass github/vortex-go/ci-pat). A pull request opened with GITHUB_TOKEN
       # starts no workflow, so Build would not run on the release pull request. Without the
       # secret, GITHUB_TOKEN still opens it.
-      - uses: googleapis/release-please-action@v5.0.0
+      - uses: googleapis/release-please-action@v5.0.1
         with:
           token: ${{ secrets.CI_PAT || secrets.GITHUB_TOKEN }}
