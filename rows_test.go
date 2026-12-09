@@ -13,8 +13,7 @@ import (
 )
 
 const (
-	matrixPath = "testdata/fixtures/0.97.0/extra/types_matrix.vortex"
-	fixtureDir = "testdata/fixtures/0.97.0/"
+	matrixPath = fixtureDir + "extra/types_matrix.vortex"
 )
 
 func openFixture(t *testing.T, path string) *File {

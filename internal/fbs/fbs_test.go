@@ -6,10 +6,11 @@ import (
 	"path/filepath"
 	"testing"
 
+	"github.com/fclairamb/vortex-go/internal/edition"
 	"github.com/fclairamb/vortex-go/internal/flatbuf/fbtest"
 )
 
-const fixtureDir = "../../testdata/fixtures/0.97.0"
+const fixtureDir = "../../testdata/fixtures/" + edition.Version
 
 // segmentOf returns the bytes of a segment of the file, which must be uncompressed.
 func segmentOf(t *testing.T, file []byte, s PostscriptSegment, ok bool, err error) []byte {

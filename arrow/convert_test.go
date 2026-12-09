@@ -79,19 +79,19 @@ func withBatch(t testing.TB, path string, fn func(b *vortex.Batch)) {
 // at the column, the child of a struct or the element of a list, and nothing leaks.
 func TestConvertWrongType(t *testing.T) {
 	a := checked(t)
-	withBatch(t, testdata+"/0.97.0/primitives.vortex", func(b *vortex.Batch) {
+	withBatch(t, fixtures+"/primitives.vortex", func(b *vortex.Batch) {
 		// f32 is the first column of the fixture
 		if _, err := convert(a, nil, b.Col(0), arrow.PrimitiveTypes.Int64, sel{n: 1}); err == nil {
 			t.Fatal("a number of the wrong type must fail")
 		}
 	})
-	withBatch(t, testdata+"/0.97.0/list.vortex", func(b *vortex.Batch) {
+	withBatch(t, fixtures+"/list.vortex", func(b *vortex.Batch) {
 		_, err := convert(a, nil, b.Col(0), arrow.ListOf(arrow.PrimitiveTypes.Float64), sel{n: b.Len()})
 		if err == nil {
 			t.Fatal("a list of the wrong element type must fail")
 		}
 	})
-	withBatch(t, testdata+"/0.97.0/struct_nested.vortex", func(b *vortex.Batch) {
+	withBatch(t, fixtures+"/struct_nested.vortex", func(b *vortex.Batch) {
 		wrong := arrow.StructOf(arrow.Field{Name: "x", Type: arrow.PrimitiveTypes.Float64})
 		_, err := convert(a, nil, b.Col(0), wrong, sel{n: b.Len()})
 		if err == nil {

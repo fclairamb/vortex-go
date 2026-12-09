@@ -1,6 +1,10 @@
 package edition
 
-import "testing"
+import (
+	"os"
+	"strings"
+	"testing"
+)
 
 func TestHas(t *testing.T) {
 	cases := []struct {
@@ -46,7 +50,11 @@ func TestMembersIsACopy(t *testing.T) {
 }
 
 func TestEdition(t *testing.T) {
-	if Version != "0.97.0" || ID != "core 2026.08.3" {
+	raw, err := os.ReadFile("../../.vortex-version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if Version != strings.TrimSpace(string(raw)) || ID != "core 2026.08.3" {
 		t.Fatalf("Version %q, ID %q", Version, ID)
 	}
 }
