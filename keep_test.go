@@ -2,6 +2,7 @@ package vortex
 
 import (
 	"context"
+	"math"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -104,6 +105,20 @@ func TestKeepOutlivesTheIteration(t *testing.T) {
 	}
 }
 
+// minScanAllocs is the fewest allocations of a scan over several measures. A garbage collection
+// empties the pool of scan memory (a sync.Pool), and the next scan then allocates it again: that
+// only adds allocations to a measure, so the smallest one is the cost of the scan itself, which
+// a real extra allocation raises in every measure.
+func minScanAllocs(t *testing.T, f *File, batchRows int) float64 {
+	t.Helper()
+	least := math.MaxFloat64
+	for range 5 {
+		a, _ := scanAllocs(t, f, Query{}, batchRows)
+		least = min(least, a)
+	}
+	return least
+}
+
 // TestKeepSomeBatches keeps one batch in three: the scan goes on reusing its memory for the
 // others, which a test of every batch would not see.
 func TestKeepSomeBatches(t *testing.T) {
@@ -112,7 +127,7 @@ func TestKeepSomeBatches(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	before, _ := scanAllocs(t, f, Query{}, 500)
+	before := minScanAllocs(t, f, 500)
 	var kept []keptBatch
 	i := 0
 	for b, err := range f.scan(context.Background(), &scanOptions{batchRows: 500}) {
@@ -132,7 +147,7 @@ func TestKeepSomeBatches(t *testing.T) {
 	if pool.Park(0, func() {}) {
 		t.Fatal("a Hold is left after every release")
 	}
-	if after, _ := scanAllocs(t, f, Query{}, 500); after > before && !raceEnabled { // unreliable under it
+	if after := minScanAllocs(t, f, 500); after > before && !raceEnabled { // unreliable under it
 		t.Errorf("a scan that keeps nothing allocates %v times, %v before any Keep", after, before)
 	}
 }
