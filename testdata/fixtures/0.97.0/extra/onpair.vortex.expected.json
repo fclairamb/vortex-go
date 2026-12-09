@@ -39,12 +39,13 @@
   },
   "encodings": [
     "fastlanes.bitpacked.v2",
+    "vortex.bool",
     "vortex.constant",
     "vortex.dict",
     "vortex.onpair",
     "vortex.primitive",
+    "vortex.runend",
     "vortex.shared",
-    "vortex.sparse",
     "vortex.struct"
   ],
   "rows": 3000,

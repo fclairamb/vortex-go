@@ -312,7 +312,7 @@ func TestPendingNamesExist(t *testing.T) {
 }
 
 func TestHarnessCatchesWrongValues(t *testing.T) {
-	exp, err := testutil.LoadExpected("testdata/fixtures/0.96.0/primitives.vortex.expected.json")
+	exp, err := testutil.LoadExpected("testdata/fixtures/0.97.0/primitives.vortex.expected.json")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -157,7 +157,7 @@ func TestReaderFixtures(t *testing.T) {
 }
 
 func TestReaderEmptyFile(t *testing.T) {
-	f := openFixture(t, testdata+"/0.96.0/extra/empty.vortex")
+	f := openFixture(t, testdata+"/0.97.0/extra/empty.vortex")
 	recs := read(t, f, ReadOptions{Allocator: checked(t)})
 	for _, r := range recs {
 		if r.NumRows() != 0 {
@@ -167,7 +167,7 @@ func TestReaderEmptyFile(t *testing.T) {
 }
 
 func TestProjection(t *testing.T) {
-	path := testdata + "/0.96.0/primitives.vortex"
+	path := testdata + "/0.97.0/primitives.vortex"
 	exp, err := testutil.LoadExpected(path + ".expected.json")
 	if err != nil {
 		t.Fatal(err)
@@ -338,7 +338,7 @@ func sevens(n int) []any {
 
 // TestFilterFixture filters a fixture: the rows kept are those of the unfiltered read.
 func TestFilterFixture(t *testing.T) {
-	f := openFixture(t, testdata+"/0.96.0/primitives.vortex")
+	f := openFixture(t, testdata+"/0.97.0/primitives.vortex")
 	all := read(t, f, ReadOptions{Allocator: checked(t)})
 	col := all[0].Schema().FieldIndices("u8")[0]
 	want := selectRows(t, all, col, func(a arrow.Array, i int) bool { return a.(*array.Uint8).Value(i) > 0 })
@@ -450,7 +450,7 @@ func TestReadErrors(t *testing.T) {
 // TestScanError reads a file whose storage fails after the footer: the scan's error ends the
 // reading, and nothing leaks.
 func TestScanError(t *testing.T) {
-	raw, err := os.ReadFile(testdata + "/0.96.0/varbin.vortex")
+	raw, err := os.ReadFile(testdata + "/0.97.0/varbin.vortex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,8 +506,8 @@ func TestOverflow(t *testing.T) {
 		fixture string
 		views   bool
 	}{
-		{"0.96.0/varbin.vortex", false}, {"0.96.0/varbin.vortex", true}, {"0.96.0/list.vortex", false},
-		{"0.96.0/map.vortex", false},
+		{"0.97.0/varbin.vortex", false}, {"0.97.0/varbin.vortex", true}, {"0.97.0/list.vortex", false},
+		{"0.97.0/map.vortex", false},
 	}
 	for _, c := range cases {
 		f := openFixture(t, filepath.Join(testdata, c.fixture))
@@ -535,7 +535,7 @@ func TestCheckOffset(t *testing.T) {
 // TestDamagedFile reads real fixtures cut short or damaged: the error is the open's or the
 // scan's, never a panic, and nothing leaks.
 func TestDamagedFile(t *testing.T) {
-	raw, err := os.ReadFile(testdata + "/0.96.0/varbin.vortex")
+	raw, err := os.ReadFile(testdata + "/0.97.0/varbin.vortex")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -575,7 +575,7 @@ func TestDamagedFile(t *testing.T) {
 // TestListViewFixtureRanges checks that the list view fixture really has ranges the reader
 // must gather one by one (unordered or overlapping), then reads it through the reader.
 func TestListViewFixtureRanges(t *testing.T) {
-	f := openFixture(t, testdata+"/0.96.0/listview.vortex")
+	f := openFixture(t, testdata+"/0.97.0/listview.vortex")
 	irregular := false
 	for b, err := range f.Scan(context.Background(), vortex.Query{}) {
 		if err != nil {
@@ -596,7 +596,7 @@ func TestListViewFixtureRanges(t *testing.T) {
 	}
 	t.Logf("irregular ranges: %v", irregular)
 	recs := read(t, f, ReadOptions{Allocator: checked(t)})
-	exp, err := testutil.LoadExpected(testdata + "/0.96.0/listview.vortex.expected.json")
+	exp, err := testutil.LoadExpected(testdata + "/0.97.0/listview.vortex.expected.json")
 	if err != nil {
 		t.Fatal(err)
 	}

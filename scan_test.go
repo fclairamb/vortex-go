@@ -539,7 +539,7 @@ func TestArrayTypeOfDatesAndOthers(t *testing.T) {
 }
 
 func TestScanDatetimeFixture(t *testing.T) {
-	f, err := OpenFile("testdata/fixtures/0.96.0/datetime.vortex")
+	f, err := OpenFile("testdata/fixtures/0.97.0/datetime.vortex")
 	if err != nil {
 		t.Fatal(err)
 	}
