@@ -7,67 +7,10 @@
 [![License](https://img.shields.io/github/license/fclairamb/vortex-go?color=blue)](LICENSE)
 [![Site](https://img.shields.io/github/actions/workflow/status/fclairamb/vortex-go/pages.yml?branch=main&label=site&logo=github)](https://fclairamb.github.io/vortex-go/)
 
-A pure Go reader and writer for the [Vortex](https://vortex.dev) columnar file format.
+A pure Go reader and writer for the [Vortex](https://vortex.dev) columnar file format: no cgo, one
+dependency (`klauspost/compress`, for zstd), and scans that keep up with the Rust reference.
 
 The site, with how to use it and how it compares with the Rust implementation: <https://fclairamb.github.io/vortex-go/>.
-
-## Vortex or Parquet, measured
-
-`govtx compare` runs the same scan on a Parquet file and on a Vortex file of the same rows. Median of 5 runs on
-10 million rows, 16 columns (the file of `make bench-parquet`), the files in the page cache, an Apple M2 Pro
-with 10 cores. The Parquet file is made by `govtx convert` (zstd, row groups of 1,048,576 rows, page indexes),
-read by parquet-go v0.33.0 with the same care as the Vortex file: only the columns asked for, the row groups
-skipped by their statistics, the pages by their column index, the row groups read in parallel.
-
-| | Parquet | Vortex | Vortex / Parquet |
-|---|---|---|---|
-| File size | 519.2 MiB | 505.7 MiB | 0.97x |
-| Full scan, 16 columns | 651 ms, 519.0 MiB read | 221 ms, 568.4 MiB read | 0.34x |
-| 3 columns out of 16 (`id,price,city`) | 146 ms, 60.6 MiB read | 41 ms, 29.4 MiB read | 0.28x |
-| Filter keeping 1% (`user < 1000`, 3 columns) | 110 ms, 86.6 MiB read | 11.9 ms, 49.4 MiB read | 0.11x |
-| Filter on the sorted key (`id >= 9000000`, 3 columns) | 25.9 ms, 8.8 MiB read | 5.8 ms, 6.3 MiB read | 0.22x |
-
-The filter on `user`, uniform random, rules out no page nor zone: both read every row of the column and filter
-it. Vortex then decodes the rows kept of the other columns only. The two filters were measured again with
-`--runs 25` after the filter of an `And` got its fast path. Rebuild it:
-
-```bash
-go install github.com/fclairamb/vortex-go/cmd/govtx@latest
-go test -run '^$' -bench '^BenchmarkOpen$' -benchtime 1x .   # writes .cache/bench/gen16-10000000.vortex
-govtx convert .cache/bench/gen16-10000000.vortex gen16.parquet
-govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex
-govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,price,city
-govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "user < 1000"
-govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "id >= 9000000"
-```
-
-## Command line
-
-`govtx` looks into Vortex and Parquet files. It is a tool of its own, built on this library, and is not the
-official `vx`. It is a module of its own, [cmd/govtx](cmd/govtx), so that parquet-go is not a dependency of the
-library. The format of a file is its extension, `.vortex` or `.parquet`.
-
-```bash
-go install github.com/fclairamb/vortex-go/cmd/govtx@latest   # or, from a clone: go -C cmd/govtx install .
-```
-
-| Command | What it does |
-|---|---|
-| `govtx info <file.vortex>` (alias `inspect`) | Size, rows, schema, metadata, the layout tree with the rows, bytes and encoding of each segment, and the bytes of each column. |
-| `govtx convert <in> <out>` | `.parquet` to `.vortex`, or `.vortex` to `.parquet` (flat columns only: integers, floats, bool, text, binary, date, timestamp, decimals up to 18 digits). |
-| `govtx scan <file> [--columns a,b] [--where "a > 1 and b = 'x'"] [--format csv\|json] [--limit N] [--stats]` | Prints the rows as CSV or JSON lines. `--where` is `col OP literal` joined by `and`, `OP` in `= != < <= > >=`. `--stats` tells on stderr the bytes read, and the chunks, row groups and pages skipped. |
-| `govtx compare <a.parquet> <b.vortex> [--columns a,b] [--where "..."] [--runs N]` | The same scan on both, alternately, after one that is not timed: size, time, bytes read, memory allocated. |
-
-## Goals
-
-Ranked. The details and the "done when" lists are in [docs/goals.md](docs/goals.md).
-
-1. **Easy to use.** A file to Go structs, or Go structs to a file, in a few lines and no configuration.
-2. **Correct.** The Rust implementation is the judge, for what we read and for what we write.
-3. **Complete.** Every encoding, layout and type of the upstream `core` edition.
-4. **Fast, without allocation.** A running scan or writer allocates nothing.
-5. **Self-contained.** No cgo. The standard library, plus `klauspost/compress` for zstd.
-6. **100% statement coverage.** No exclusion.
 
 ## Install
 
@@ -104,6 +47,161 @@ for r, err := range vortex.Rows[Row](context.Background(), f, vortex.Query{Rows:
 Columns, filters, and writing (`NewWriter` for columns, `NewRowWriter` for structs) have an
 `Example` function each. The API is in [api.txt](api.txt), the reasons for its shape in
 [docs/interface.md](docs/interface.md).
+
+## Performance
+
+A running scan or writer allocates nothing, and the decoders work where the bytes are. Every
+merge to `main` runs the same cases with vortex-go, the Rust reference and parquet-go on one
+machine, and publishes the result whatever it is: [Versus Rust](https://fclairamb.github.io/vortex-go/rust.html)
+and [Versus parquet-go](https://fclairamb.github.io/vortex-go/parquet.html) are rebuilt from it.
+
+### Against the Rust implementation
+
+The run of `a476843` (after #118) on the CI runner: AMD EPYC 7763, 4 cores, Go 1.27.4, Vortex
+0.97.0, `gen16` of 1,000,000 rows. The ratio is the time of vortex-go over the time of Rust, on
+a file opened with `OpenFile`: under 1, vortex-go is faster.
+
+| Case | vortex-go, 1 thread | Rust, 1 thread | Ratio, 1 thread | Ratio, 4 threads |
+|---|---|---|---|---|
+| `gen16/open` | 82 µs | 147 µs | 0.56 | 0.84 |
+| `gen16/scan_full` | 54.8 ms | 44.2 ms | 1.24 | 0.56 |
+| `gen16/scan_3col` | 3.30 ms | 2.40 ms | 1.38 | 0.80 |
+| `gen16/scan_filter` (1% of the rows) | 2.17 ms | 2.54 ms | 0.86 | 0.81 |
+| `tpch_lineitem/scan_full` | 1.73 ms | 2.37 ms | 0.73 | 0.60 |
+| `tpch_lineitem/scan_filter` | 0.11 ms | 0.65 ms | 0.16 | 0.19 |
+| `clickbench_hits/scan_full` | 2.57 ms | 3.50 ms | 0.73 | 0.58 |
+| `gen16/write_default` | 1.32 s | 1.07 s | 1.24 | 1.41 |
+| `gen16/write_compact` | 1.87 s | 1.46 s | 1.28 | 1.36 |
+
+On all cores the scans are on par with Rust or faster. On one thread the large scans of
+`gen16` are still 25 to 60% behind (`scan_range` is the worst, 1.61), and the writes 25 to 40%. One run on a shared runner: read a difference
+under 10% as noise. The history of every case is `history.jsonl` on the `bench-data` branch.
+
+### Against Parquet
+
+The same rows, in a Vortex file and in a Parquet file, read into the same Go structs by
+vortex-go (`Rows`) and by parquet-go (the `bench/` module, the same run as above, 1 thread):
+
+| Case | vortex-go | parquet-go | Faster by |
+|---|---|---|---|
+| Full scan, 16 columns | 155 ms | 1,042 ms | 6.7x |
+| 3 columns out of 16 | 17.4 ms | 317 ms | 18x |
+| Filter keeping 1% | 3.7 ms | 242 ms | 66x |
+
+`govtx compare` runs the same scan on a Parquet file and on a Vortex file of the same rows. Median of 5 runs on
+10 million rows, 16 columns (the file of `make bench-parquet`), the files in the page cache, an Apple M2 Pro
+with 10 cores. The Parquet file is made by `govtx convert` (zstd, row groups of 1,048,576 rows, page indexes),
+read by parquet-go v0.33.0 with the same care as the Vortex file: only the columns asked for, the row groups
+skipped by their statistics, the pages by their column index, the row groups read in parallel.
+
+| | Parquet | Vortex | Vortex / Parquet |
+|---|---|---|---|
+| File size | 519.2 MiB | 505.7 MiB | 0.97x |
+| Full scan, 16 columns | 651 ms, 519.0 MiB read | 221 ms, 568.4 MiB read | 0.34x |
+| 3 columns out of 16 (`id,price,city`) | 146 ms, 60.6 MiB read | 41 ms, 29.4 MiB read | 0.28x |
+| Filter keeping 1% (`user < 1000`, 3 columns) | 110 ms, 86.6 MiB read | 11.9 ms, 49.4 MiB read | 0.11x |
+| Filter on the sorted key (`id >= 9000000`, 3 columns) | 25.9 ms, 8.8 MiB read | 5.8 ms, 6.3 MiB read | 0.22x |
+
+The filter on `user`, uniform random, rules out no page nor zone: both read every row of the column and filter
+it. Vortex then decodes the rows kept of the other columns only. The two filters were measured again with
+`--runs 25` after the filter of an `And` got its fast path. Rebuild it:
+
+```bash
+go install github.com/fclairamb/vortex-go/cmd/govtx@latest
+go test -run '^$' -bench '^BenchmarkOpen$' -benchtime 1x .   # writes .cache/bench/gen16-10000000.vortex
+govtx convert .cache/bench/gen16-10000000.vortex gen16.parquet
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,price,city
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "user < 1000"
+govtx compare gen16.parquet .cache/bench/gen16-10000000.vortex --columns id,user,price --where "id >= 9000000"
+```
+
+### Where the speed comes from
+
+- The decoded arrays live in a pool of the scan: a batch reuses the memory of the one before,
+  and a running scan allocates nothing. `OpenMapped` maps the file and skips the copy of the reads.
+- Projection and filters are pushed down: zones and chunks are skipped by their statistics,
+  and the other columns decode only the rows a filter kept. A comparison of an integer column
+  with a literal is one range test per value, with no branch.
+- The hot kernels are written for the compiler: a FastLanes block is unpacked 8 bytes at a
+  time with each row unrolled (#118, scans 5 to 26% faster on one thread), FSST decodes 8
+  codes a word, the rows of a dictionary are gathered with no test per row.
+- The writer pools its compressors and arenas, and leaves out the trials of encodings that the
+  reference's estimates rule out.
+
+The full list, and how the numbers are made, is in [docs/benchmarks.md](docs/benchmarks.md). The
+attempts that did not pay, how to measure without fooling oneself, and the leads left are in
+[docs/perf-attempts.md](docs/perf-attempts.md). `make bench` runs the Go benchmarks,
+`make bench-json` the three harnesses, `make bench-compare` this tree against `main`.
+
+## Command line
+
+`govtx` looks into Vortex and Parquet files. It is a tool of its own, built on this library, and is not the
+official `vx`. It is a module of its own, [cmd/govtx](cmd/govtx), so that parquet-go is not a dependency of the
+library.
+
+```bash
+go install github.com/fclairamb/vortex-go/cmd/govtx@latest   # or, from a clone: go -C cmd/govtx install .
+```
+
+The format of a file is its extension, `.vortex` or `.parquet`. The flags may come before, between or after
+the files.
+
+| Command | What it does |
+|---|---|
+| `govtx info <file.vortex>` (alias `inspect`) | Size, rows, schema, metadata, the layout tree with the rows, bytes and encoding of each segment, and the bytes of each column. |
+| `govtx convert <in> <out>` | `.parquet` to `.vortex`, or `.vortex` to `.parquet` (flat columns only: integers, floats, bool, text, binary, date, timestamp, decimals up to 18 digits). |
+| `govtx scan <file> [--columns a,b] [--where "a > 1 and b = 'x'"] [--format csv\|json] [--limit N] [--stats]` | Prints the rows as CSV or JSON lines. `--where` is `col OP literal` joined by `and`, `OP` in `= != < <= > >=`. `--stats` tells on stderr the bytes read, and the chunks, row groups and pages skipped. |
+| `govtx compare <a.parquet> <b.vortex> [--columns a,b] [--where "..."] [--runs N]` | The same scan on both, alternately, after one that is not timed: size, time, bytes read, memory allocated. |
+
+A session: convert a Parquet file, look at the encodings the writer chose, then query it.
+
+```bash
+govtx convert events.parquet events.vortex
+govtx info events.vortex
+govtx scan events.vortex --columns id,city --where "id >= 1000" --limit 5 --stats
+govtx compare events.parquet events.vortex --columns id,city --runs 10
+```
+
+## Arrow
+
+The adapter is a module of its own, so that arrow-go stays out of the dependencies above:
+
+```bash
+go get github.com/fclairamb/vortex-go/arrow
+```
+
+Read a filtered scan as Arrow records, here straight into a new file (`ExampleNewRecordReader_toWriter`
+in `arrow/example_test.go`; `NewWriter` takes records one by one):
+
+<!-- arrow-example:begin -->
+```go
+r, err := vortexarrow.NewRecordReader(ctx, f, vortexarrow.ReadOptions{
+    Query:   vortex.Query{Filter: vortex.Col("id").Gt(int64(2))},
+    Columns: []string{"name"},
+})
+if err != nil {
+    log.Fatal(err)
+}
+defer r.Release()
+// r is an array.RecordReader: it goes straight into WriteRecords.
+err = vortexarrow.WriteRecords(out, r, vortex.WriteOptions{})
+```
+<!-- arrow-example:end -->
+
+Records are reference counted and independent of the scan. See
+[docs/interface.md](docs/interface.md#arrow).
+
+## Goals
+
+Ranked. The details and the "done when" lists are in [docs/goals.md](docs/goals.md).
+
+1. **Easy to use.** A file to Go structs, or Go structs to a file, in a few lines and no configuration.
+2. **Correct.** The Rust implementation is the judge, for what we read and for what we write.
+3. **Complete.** Every encoding, layout and type of the upstream `core` edition.
+4. **Fast, without allocation.** A running scan or writer allocates nothing.
+5. **Self-contained.** No cgo. The standard library, plus `klauspost/compress` for zstd.
+6. **100% statement coverage.** No exclusion.
 
 ## Releases read
 
@@ -175,41 +273,6 @@ writes. Generated from the decoder and encoder registries, never written by hand
 
 Some identifiers are read and never written, each for a reason: see the writer section of
 [docs/goals.md](docs/goals.md#3-complete).
-
-## Speed
-
-[docs/benchmarks.md](docs/benchmarks.md) says how the numbers are made. They are recorded on
-every merge to `main`, with the Rust reference measured on the same machine, in the
-`bench-data` branch. `make bench` runs the Go benchmarks, `make bench-json` all three harnesses.
-
-## Arrow
-
-The adapter is a module of its own, so that arrow-go stays out of the dependencies above:
-
-```bash
-go get github.com/fclairamb/vortex-go/arrow
-```
-
-Read a filtered scan as Arrow records, here straight into a new file (`ExampleNewRecordReader_toWriter`
-in `arrow/example_test.go`; `NewWriter` takes records one by one):
-
-<!-- arrow-example:begin -->
-```go
-r, err := vortexarrow.NewRecordReader(ctx, f, vortexarrow.ReadOptions{
-    Query:   vortex.Query{Filter: vortex.Col("id").Gt(int64(2))},
-    Columns: []string{"name"},
-})
-if err != nil {
-    log.Fatal(err)
-}
-defer r.Release()
-// r is an array.RecordReader: it goes straight into WriteRecords.
-err = vortexarrow.WriteRecords(out, r, vortex.WriteOptions{})
-```
-<!-- arrow-example:end -->
-
-Records are reference counted and independent of the scan. See
-[docs/interface.md](docs/interface.md#arrow).
 
 ## Limits
 
