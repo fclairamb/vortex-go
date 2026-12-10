@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.2](https://github.com/fclairamb/vortex-go/compare/v0.4.1...v0.4.2) (2026-12-10)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/parquet-go/parquet-go to v0.33.1 ([#114](https://github.com/fclairamb/vortex-go/issues/114)) ([de46612](https://github.com/fclairamb/vortex-go/commit/de466127e4e2e1be442dbbf15b107bab3d1a3aec))
+
+
+### Performance Improvements
+
+* unpack a FastLanes row with no loop, a block takes 40% less time ([#118](https://github.com/fclairamb/vortex-go/issues/118)) ([a476843](https://github.com/fclairamb/vortex-go/commit/a47684346165ad25c3074a9643489b0eff025f81))
+
 ## [0.4.1](https://github.com/fclairamb/vortex-go/compare/v0.4.0...v0.4.1) (2026-12-02)
 
 
