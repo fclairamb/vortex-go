@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.2](https://github.com/fclairamb/vortex-go/compare/v0.4.1...v0.4.2) (2026-12-10)
+
+
+### Performance Improvements
+
+* scans are 5 to 26% faster: each row of a FastLanes bit-packed block is unpacked by an unrolled function, with no loop index spilled to the stack, so a block of 1024 values takes about 40% less time ([#118](https://github.com/fclairamb/vortex-go/issues/118)) ([a476843](https://github.com/fclairamb/vortex-go/commit/a47684346165ad25c3074a9643489b0eff025f81))
+
+
+### Bug Fixes
+
+* **deps:** follow the Vortex format v0.97.0 (on a nullable array, the ALP encoder now picks its exponents from the valid rows only and fills null slots like upstream) and update parquet-go to v0.33.1 ([#115](https://github.com/fclairamb/vortex-go/issues/115), [#114](https://github.com/fclairamb/vortex-go/issues/114)) ([4f72684](https://github.com/fclairamb/vortex-go/commit/4f726843d1ae09ef0d83fc37a1187eb714b9838d), [de46612](https://github.com/fclairamb/vortex-go/commit/de466127e4e2e1be442dbbf15b107bab3d1a3aec))
+
 ## [0.4.1](https://github.com/fclairamb/vortex-go/compare/v0.4.0...v0.4.1) (2026-12-02)
 
 
