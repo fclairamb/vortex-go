@@ -67,6 +67,12 @@ section; the ratios quoted against Rust come from the CI bench (`bench.json` on 
   row: the profile gave it 35 ms and put 56 % of the samples in `pthread_cond_signal`. What
   found it was a timing of the same scan with and without the suspect (a bare comparison
   against the same one in an `And`: 8 ms against 113 ms), not the profile.
+- **Read the assembly of a kernel before calling it done.** `unpackBlock` had no bounds check
+  in its loops and was listed here as finished, short of SIMD. `go tool objdump -s` showed
+  its loop index stored to the stack and loaded back at every word (on amd64 a shift takes
+  its count in CX, and the function had more live values than registers): the loop waited for
+  that store. A micro-benchmark of the kernel (`BenchmarkUnpackBlock`) and the listing found
+  in ten minutes what three sessions of profiles did not.
 - Small cases are noisy: `tpch_lineitem/write_compact` 4 threads swings 26.8-29.5 ms between
   runs (±10 %). Act on nothing under 5 %, and use `count ≥ 5` for anything below 10 %.
 - Gates before every push: `make check` (nocgo, deps, 100 % of the blocks, race detector,
@@ -472,6 +478,25 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    `pread` (37 %) is a different kernel. `bench.yml` could run the five worst cases once
    more with `-cpuprofile` and upload the profiles as an artifact: until then the ranking of
    the scan leads below is a guess.
+   **Done once on 2026-12-10, from a cloud container (linux/amd64, a Xeon at 2.1 GHz, 4
+   cores), `gen16` of 1 M rows, 1 thread.** The reads are 9 to 16 % there, not 37 to 49 %,
+   and the first line of every scan was `unpackBlock`: 41 % of `scan_3col` (then
+   `gatherRanges` 15 %, `fillSequence` 13 %, `alpFloats` 12 %, the reads 9 %), 37 % of
+   `scan_full` (then `onPairBulk` 24 %, the reads 12 %, `fsstRows` 6 %), 25 % of `scan_range`
+   (then `onPairBulk` 17 %, the reads 16 %, `joinRD` 9 %). Its loops kept their index on the
+   stack: each row is now unpacked by a function with no loop (`rowIn`, `rowAcross` and
+   their two variants with a reference). `BenchmarkUnpackBlock`: 1,328 → 709 ns for a block
+   of 64-bit words, 645 → 346 ns for 32-bit ones (−40 to −47 %). End to end, interleaved with
+   `main`, 10 pairs, 1 thread, medians: `gen16/scan_3col` 6.00 → 4.44 ms (−26 %),
+   `scan_full` 94.2 → 82.5 ms (−12 %), `scan_range` 18.2 → 16.9 ms (−7 %), `scan_filter`
+   −5 %; `tpch_lineitem/scan_full` 2.52 → 2.16 ms (−14 %), `scan_3col` −14 %, `scan_filter`
+   −24 %; the mapped cases −9 to −22 %. Not measured on arm64, which has more registers and
+   no CX rule: expect less there. What that profile leaves to try: `fillSequence` adds the
+   step to the value before it, one value a cycle (several running sums would not wait for
+   each other), and the listings of `onPairBulk`, `gatherRanges`, `fsstRows` and `joinRD`
+   have not been read for the same fault. The writes are not there: `tpch/write_compact` is
+   Pco (`train` 16 %, `sortLatents` 10 %, `symbols` 9 %) and OnPair `match` 11 %, as on the
+   Mac.
 3. **The OnPair decode, what is left.** The table of `offset<<5 | length` was **pushed on
    2026-11-28**: one load for a token where the offsets table was two, and one slice of 16
    bytes of the dictionary. `BenchmarkOnPairBulk` (the kernel, per token): 1.49 → 1.13 ns
@@ -587,7 +612,9 @@ these two are the ones of the first.
   reslices once so the loop has no bounds check, `gatherRanges` looks up a stack table of
   pairs for a small dictionary, `unpackBlock` works 8 bytes at a time with one shift and one
   mask per lane, `gatherValidity` builds a byte from 8 codes with no test. What is left is
-  the SIMD the reference has and we cannot (no assembly). The structural lever found instead
+  the SIMD the reference has and we cannot (no assembly) — and what the compiler made of
+  those loops, which nobody had read: `unpackBlock` lost 40 % of its time on 2026-12-10 with
+  the same operations (lead 2 above). The structural lever found instead
   is the batch size (candidate C): fewer, longer calls to these same kernels.
 - `gen16/open` is the worst ratio of the published table (2.25× at 1 thread, 2.0× at 4
   threads): candidate A removes 98 % of its allocations; what remains is the flatbuffer
