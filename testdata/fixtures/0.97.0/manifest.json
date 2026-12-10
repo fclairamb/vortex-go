@@ -1,6 +1,6 @@
 {
-  "version": "0.96.0",
-  "generated_at": "2026-12-01T12:13:06.002719+00:00",
+  "version": "0.97.0",
+  "generated_at": "2026-12-09T04:27:36.077246+00:00",
   "fixtures": [
     {
       "name": "primitives.vortex",
@@ -100,7 +100,7 @@
     {
       "name": "alp.vortex",
       "description": "Near-integer floats and decimal-like prices for ALP encoding (f32 + f64)",
-      "sha256": "b211df6b42363af40a48fac8a241bb8c7af8d98b6e976a732fcab32bf4c8791e"
+      "sha256": "f5831c92abf00c4d424e93a222addf5707900176db9a73444470ec76fb21d6ed"
     },
     {
       "name": "alprd.vortex",
@@ -170,7 +170,7 @@
     {
       "name": "sparse.vortex",
       "description": "Mostly-null or mostly-default arrays with sparse non-default values",
-      "sha256": "fc529468b214c0e4d45a75a9d956c30be6b1c99283a7c27956123292babcc11f"
+      "sha256": "f2b80a811496d8f2efc3e492683cad48ad8b006d76e349c68aa18f53a92e41c0"
     },
     {
       "name": "zstd.vortex",
@@ -210,12 +210,12 @@
     {
       "name": "clickbench_hits_5k.regular.vortex",
       "description": "5000 rows (5x1000 from random offsets) of ClickBench hits dataset with wide schema of primitives and strings",
-      "sha256": "0c135e3d09a9ab9094892d527018db8b913fae102d6a579ce1ef434f234b2c0c"
+      "sha256": "927954858b3eb36f55ae793cc29964ec45c7ac8705b2d82af61ddf7746217992"
     },
     {
       "name": "clickbench_hits_5k.compact.vortex",
       "description": "5000 rows (5x1000 from random offsets) of ClickBench hits dataset with wide schema of primitives and strings",
-      "sha256": "6a923f97e5069f88ffe237b430388854c72ccae7f79c4b8e066f8fd72a594390"
+      "sha256": "95e9012f13e8fa26ea8263259fb44e5a015e5a482baaddf77bad9ca14f1b5df5"
     }
   ]
 }

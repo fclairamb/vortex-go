@@ -4107,6 +4107,7 @@
   },
   "encodings": [
     "fastlanes.bitpacked.v2",
+    "vortex.alp",
     "vortex.bool",
     "vortex.constant",
     "vortex.datetimeparts",

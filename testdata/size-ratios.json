@@ -1,5 +1,5 @@
 {
-  "clickbench_hits_5k.compact": 0.900,
+  "clickbench_hits_5k.compact": 0.899,
   "clickbench_hits_5k.regular": 0.998,
   "tpch_lineitem.compact": 1.003,
   "tpch_lineitem.regular": 0.995,

@@ -182,7 +182,7 @@ func TestShareDoesNotGrow(t *testing.T) {
 // TestCopiedStringsOverflow converts strings without a batch to wrap: their copy checks the
 // offsets too.
 func TestCopiedStringsOverflow(t *testing.T) {
-	f := openFixture(t, filepath.Join(testdata, "0.96.0/varbin.vortex"))
+	f := openFixture(t, filepath.Join(fixtures, "varbin.vortex"))
 	defer func(old int) { maxOffset = old }(maxOffset)
 	for b, err := range f.Scan(context.Background(), vortex.Query{}) {
 		if err != nil {
