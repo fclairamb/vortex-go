@@ -254,7 +254,9 @@ What the reader does to stay close to the reference, so that a change does not u
   of the rows are made in one pass over the lengths and the offsets of the codes, where their
   children decoded them, which checks them too, in the sign of one or, with no branch per row;
 - a FastLanes block is unpacked 8 bytes at a time, which is 8, 4 or 2 lanes for words of 8, 16
-  or 32 bits: one shift and one mask for all of them (`unpackBlock`);
+  or 32 bits: one shift and one mask for all of them (`unpackBlock`). The 16 words of a row
+  are unpacked by a function of its own, with no loop (`rowIn` and the three beside it): keep
+  them out of `unpackBlock`, where the compiler has no register left for a loop index;
 - the validity of the rows of a dictionary is made a byte at a time, with no test per row;
   with at most 256 values, no more than rows, the bit of each value is first put in a byte of
   its own, and a row is one load (`gatherValidity`);

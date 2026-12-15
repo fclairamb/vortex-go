@@ -3,6 +3,7 @@ package encode
 import (
 	"math"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/fclairamb/vortex-go/internal/array"
@@ -153,10 +154,10 @@ func TestALPChunkOffsets(t *testing.T) {
 
 func TestALPExponents(t *testing.T) {
 	e := New()
-	if got := BestExponents(e, []float64{1.234, 1.234, 1.234}); got != (Exponents{9, 6}) && got.E-got.F != 3 {
+	if got := BestExponents(e, []float64{1.234, 1.234, 1.234}, nil); got != (Exponents{9, 6}) && got.E-got.F != 3 {
 		t.Fatalf("exponents %v for 3 digits", got)
 	}
-	if got := BestExponents(e, []float32{}); got != (Exponents{}) {
+	if got := BestExponents(e, []float32{}, nil); got != (Exponents{}) {
 		t.Fatalf("exponents %v for no value", got)
 	}
 	// a long column: the sample is runs of 8 rows spread over it
@@ -164,7 +165,7 @@ func TestALPExponents(t *testing.T) {
 	for i := range v {
 		v[i] = float32(i%1000) / 100
 	}
-	if got := BestExponents(e, v); got.E-got.F != 2 {
+	if got := BestExponents(e, v, nil); got.E-got.F != 2 {
 		t.Fatalf("exponents %v for 2 digits", got)
 	}
 	if ALPWith(e, []float64{1}, nil, Exponents{19, 0}) != nil || ALPWith(e, []float32{1}, nil, Exponents{0, 11}) != nil {
@@ -174,7 +175,7 @@ func TestALPExponents(t *testing.T) {
 		t.Fatal("fixed exponents are refused")
 	}
 	// a range of integers that does not fit the type has all the bits
-	if got := BestExponents(e, []float32{3e9, -3e9}); got.E != 0 && got.F != 0 {
+	if got := BestExponents(e, []float32{3e9, -3e9}, nil); got.E != 0 && got.F != 0 {
 		t.Logf("exponents %v", got)
 	}
 	// saturation: NaN is 0, out of range is the limit
@@ -257,5 +258,57 @@ func TestEstimateEmpty(t *testing.T) {
 	}
 	if EstimateALP(e, []float32{}, nil, 0) != 0 {
 		t.Fatal("alp")
+	}
+}
+
+// validSample is the model of the reference's sample_valid_values: the valid rows only, in
+// runs of 8 whose gaps are spread over the valid rows, the remainder of the gaps in the first runs.
+func TestALPValidSample(t *testing.T) {
+	e := New()
+	for _, n := range []int{10, 64, 65, 100, 500, 4096} {
+		v := make([]float64, n)
+		nulls := make([]bool, n)
+		var valid []float64
+		for i := range v {
+			v[i] = float64(i)
+			nulls[i] = i%3 == 0 || i%17 == 0
+			if !nulls[i] {
+				valid = append(valid, v[i])
+			}
+		}
+		var want []float64
+		if len(valid) <= 64 {
+			want = valid
+		} else {
+			gap, rem := (len(valid)-64)/7, (len(valid)-64)%7
+			pos := 0
+			for b := range 8 {
+				want = append(want, valid[pos:pos+8]...)
+				pos += 8 + gap
+				if b < rem {
+					pos++
+				}
+			}
+		}
+		if got := validSample(e, v, nulls); !slices.Equal(got, want) {
+			t.Fatalf("n=%d: sample %v, want %v", n, got, want)
+		}
+	}
+}
+
+// An array without a valid row is all zeros at the exponents 0, 0 (or the given ones), with no
+// patch, and a null row holds the fill whatever its bits.
+func TestALPNulls(t *testing.T) {
+	e := New()
+	nan := math.NaN()
+	if got := BestExponents(e, []float64{nan, 1}, []bool{true, true}); got != (Exponents{}) {
+		t.Fatalf("exponents %v for no valid row", got)
+	}
+	n := ALP(e, []float64{nan, math.Inf(1)}, []bool{true, true})
+	if n == nil || len(n.Kids) < 1 || len(n.Kids[0].Bufs) < 1 {
+		t.Fatalf("all-null node %+v", n)
+	}
+	if !slices.Equal(n.Kids[0].Bufs[0].Data, make([]byte, 16)) {
+		t.Fatal("the integers of an all-null array are not zeros")
 	}
 }

@@ -3,6 +3,7 @@ package encode
 import (
 	"math"
 	"math/bits"
+	"slices"
 
 	"github.com/fclairamb/vortex-go/internal/protowire"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
@@ -140,18 +141,28 @@ func (p samplePlan) at(k int) int { return k/p.block*p.spacing + k%p.block }
 // as the alp crate picks it: an estimate of the bits of the integers, once the range of the
 // ones that decode back is taken off, and of the patches, over each pair; of two as good, the
 // one that scales least.
-func BestExponents[F Float](e *Encoder, v []F) Exponents {
+//
+// With nulls (since 0.97.0) the sample is taken from the valid rows only, see validSample, and
+// an array without a valid row gets the exponents 0, 0.
+func BestExponents[F Float](e *Encoder, v []F, nulls []bool) Exponents {
 	if unsafex.Size[F]() == 4 {
-		return bestExponents[float32, int32](e, unsafex.Slice[float32](unsafex.Bytes(v)))
+		return bestExponents[float32, int32](e, unsafex.Slice[float32](unsafex.Bytes(v)), nulls)
 	}
-	return bestExponents[float64, int64](e, unsafex.Slice[float64](unsafex.Bytes(v)))
+	return bestExponents[float64, int64](e, unsafex.Slice[float64](unsafex.Bytes(v)), nulls)
 }
 
-func bestExponents[F Float, I alpInt](e *Encoder, v []F) Exponents {
-	p := newSamplePlan(len(v), alpSample, alpBlock)
-	sample := unsafex.Slice[F](e.allocDirty(p.count * unsafex.Size[F]()))
-	for k := range sample {
-		sample[k] = v[p.at(k)]
+func bestExponents[F Float, I alpInt](e *Encoder, v []F, nulls []bool) Exponents {
+	var sample []F
+	if slices.Contains(nulls, true) {
+		if sample = validSample(e, v, nulls); len(sample) == 0 {
+			return Exponents{}
+		}
+	} else {
+		p := newSamplePlan(len(v), alpSample, alpBlock)
+		sample = unsafex.Slice[F](e.allocDirty(p.count * unsafex.Size[F]()))
+		for k := range sample {
+			sample[k] = v[p.at(k)]
+		}
 	}
 	best := Exponents{}
 	bestSize, _ := alpEstimateWithin[F, I](sample, best, math.MaxInt)
@@ -169,6 +180,47 @@ func bestExponents[F Float, I alpInt](e *Encoder, v []F) Exponents {
 		}
 	}
 	return best
+}
+
+// validSample is the sample of the valid rows of v that the reference takes when v has nulls
+// (sample_valid_values): all of them when there are at most alpSample, else alpSample of them
+// in runs of alpBlock, spread over the valid rows (not over all the rows) with the remainder of
+// the gaps in the first runs. It never reads a null row.
+func validSample[F Float](e *Encoder, v []F, nulls []bool) []F {
+	valid := 0
+	for i := range v {
+		if !nulls[i] {
+			valid++
+		}
+	}
+	size := min(valid, alpSample)
+	sample := unsafex.Slice[F](e.allocDirty(size * unsafex.Size[F]()))[:0]
+	blocks := max(alpSample/alpBlock, 1)
+	quota, quotaRem := alpSample/blocks, alpSample%blocks
+	gap, gapRem := (valid-alpSample)/(blocks-1), (valid-alpSample)%(blocks-1)
+	block, start, rank := 0, 0, 0 // the run being filled, the rank it starts at, the rank of the row
+	for i, f := range v {
+		if nulls[i] {
+			continue
+		}
+		if valid <= alpSample {
+			sample = append(sample, f)
+			continue
+		}
+		q := quota + boolInt(block < quotaRem)
+		if rank >= start && rank < start+q {
+			sample = append(sample, f)
+		}
+		rank++
+		if rank == start+q {
+			start += q + gap + boolInt(block < gapRem)
+			block++
+		}
+		if block == blocks {
+			break
+		}
+	}
+	return sample
 }
 
 // alpPatchBytes is what the estimate counts for a patch: its value and a 16-bit position, as
@@ -220,7 +272,7 @@ func widen[I alpInt](b [2]I, has bool, n I) [2]I {
 // the same bits: a NaN, an infinity, a -0 or a value that needs more digits. The integer of a
 // patch is the first one that is not, so that it does not widen the range of the others.
 func ALP[F Float](e *Encoder, v []F, nulls []bool) *Node {
-	return ALPWith(e, v, nulls, BestExponents(e, v))
+	return ALPWith(e, v, nulls, BestExponents(e, v, nulls))
 }
 
 // ALPWith is ALP at the given exponents, at most 10 for floats of 32 bits and 18 for floats
@@ -239,25 +291,54 @@ func alpNode[F Float, I alpInt](e *Encoder, v []F, nulls []bool, x Exponents) *N
 	n, w := len(v), unsafex.Size[F]()
 	raw := e.allocDirty(n * w) // every row is written
 	enc := unsafex.Slice[I](raw)
-	isPatch := e.flags(n)
 	fill, hasFill := I(0), false
+	// With nulls (since 0.97.0) the null rows and the patches hold the fill: the integer of the
+	// first value of the sample of the valid rows that decodes back, else of the first valid row
+	// that does, else 0. An array without a valid row is all zeros.
+	masked := slices.Contains(nulls, true)
+	if masked {
+		sample := validSample(e, v, nulls)
+		if len(sample) == 0 {
+			clear(enc)
+			return alpFinish(e, v, nulls, x, raw, nil, 0)
+		}
+		fill, hasFill = alpSampleFill[F, I](sample, x)
+	}
+	isPatch := e.flags(n)
 	for i, f := range v {
 		enc[i] = alpEncodeOne[F, I](f, x)
 		if floatBits(alpDecodeOne[F, I](enc[i], x)) != floatBits(f) {
 			isPatch[i] = true
-		} else if !hasFill {
+		} else if !hasFill && !isNull(nulls, i) {
 			fill, hasFill = enc[i], true
 		}
 	}
 	count := 0
 	for i := range v {
-		if isPatch[i] && hasFill {
+		if (isPatch[i] && (hasFill || masked)) || (masked && isNull(nulls, i)) {
 			enc[i] = fill
 		}
 		if isPatch[i] && !isNull(nulls, i) {
 			count++
 		}
 	}
+	return alpFinish(e, v, nulls, x, raw, isPatch, count)
+}
+
+// alpSampleFill is the integer of the first value of the sample that decodes back.
+func alpSampleFill[F Float, I alpInt](sample []F, x Exponents) (I, bool) {
+	for _, f := range sample {
+		if c := alpEncodeOne[F, I](f, x); floatBits(alpDecodeOne[F, I](c, x)) == floatBits(f) {
+			return c, true
+		}
+	}
+	return 0, false
+}
+
+// alpFinish is the node of the integers in raw and, when count is not 0, of the patches.
+func alpFinish[F Float](e *Encoder, v []F, nulls []bool, x Exponents, raw []byte, isPatch []bool, count int) *Node {
+	n := len(v)
+	w := unsafex.Size[F]()
 	node := e.node(IDALP)
 	node.kid(e.leaf(raw, w, nulls, n))
 	e.tmp = putUint(putUint(e.tmp[:0], 1, uint64(x.E)), 2, uint64(x.F))
@@ -307,7 +388,7 @@ func EstimateALP[F Float](e *Encoder, sample []F, nulls []bool, rows int) int {
 }
 
 func estimateALP[F Float, I alpInt](e *Encoder, sample []F, nulls []bool, rows int) int {
-	x := bestExponents[F, I](e, sample)
+	x := bestExponents[F, I](e, sample, nulls)
 	patches := 0
 	for i, f := range sample {
 		if !isNull(nulls, i) && floatBits(alpDecodeOne[F, I](alpEncodeOne[F, I](f, x), x)) != floatBits(f) {

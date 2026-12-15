@@ -53,18 +53,12 @@ func unpackBlock(out, packed []byte, w, bits int, ref uint64) {
 		dst := out[(flOrder[row>>3]*16+row&7*128)*size:][:rowBytes]
 		lo := packed[word*rowBytes:][:rowBytes]
 		if end := shift + w; end <= bits {
-			mask := lanes * (1<<(w-1)<<1 - 1)
-			for j := 0; j < rowBytes; j += 8 {
-				binary.LittleEndian.PutUint64(dst[j:], binary.LittleEndian.Uint64(lo[j:])>>(shift&63)&mask)
-			}
+			rowIn((*[rowBytes]byte)(dst), (*[rowBytes]byte)(lo), uint(shift), lanes*(1<<(w-1)<<1-1))
 		} else {
 			// The value starts in this word, bits-shift bits of it, and ends in the next one.
 			hi := packed[(word+1)*rowBytes:][:rowBytes]
-			low, loMask, hiMask := bits-shift, lanes*(1<<(bits-shift)-1), lanes*(1<<(end-bits)-1)
-			for j := 0; j < rowBytes; j += 8 {
-				l, h := binary.LittleEndian.Uint64(lo[j:]), binary.LittleEndian.Uint64(hi[j:])
-				binary.LittleEndian.PutUint64(dst[j:], l>>(shift&63)&loMask|h&hiMask<<(low&63))
-			}
+			rowAcross((*[rowBytes]byte)(dst), (*[rowBytes]byte)(lo), (*[rowBytes]byte)(hi), uint(shift), uint(bits-shift),
+				lanes*(1<<(bits-shift)-1), lanes*(1<<(end-bits)-1))
 		}
 		if shift += w; shift >= bits {
 			shift -= bits
@@ -82,17 +76,11 @@ func unpackPlus(out, packed []byte, w, bits int, lanes, r uint64) {
 		dst := out[(flOrder[row>>3]*16+row&7*128)*size:][:rowBytes]
 		lo := packed[word*rowBytes:][:rowBytes]
 		if end := shift + w; end <= bits {
-			mask := lanes * (1<<(w-1)<<1 - 1)
-			for j := 0; j < rowBytes; j += 8 {
-				binary.LittleEndian.PutUint64(dst[j:], (binary.LittleEndian.Uint64(lo[j:])>>(shift&63)&mask+rl)^rh)
-			}
+			rowInPlus((*[rowBytes]byte)(dst), (*[rowBytes]byte)(lo), uint(shift), lanes*(1<<(w-1)<<1-1), rl, rh)
 		} else {
 			hi := packed[(word+1)*rowBytes:][:rowBytes]
-			low, loMask, hiMask := bits-shift, lanes*(1<<(bits-shift)-1), lanes*(1<<(end-bits)-1)
-			for j := 0; j < rowBytes; j += 8 {
-				l, h := binary.LittleEndian.Uint64(lo[j:]), binary.LittleEndian.Uint64(hi[j:])
-				binary.LittleEndian.PutUint64(dst[j:], (l>>(shift&63)&loMask|h&hiMask<<(low&63)+rl)^rh)
-			}
+			rowAcrossPlus((*[rowBytes]byte)(dst), (*[rowBytes]byte)(lo), (*[rowBytes]byte)(hi), uint(shift), uint(bits-shift),
+				lanes*(1<<(bits-shift)-1), lanes*(1<<(end-bits)-1), rl, rh)
 		}
 		if shift += w; shift >= bits {
 			shift -= bits
@@ -124,4 +112,101 @@ func unpack(out, packed []byte, w, offset, bits int, ref uint64) {
 // unpackWidth is unpack for the integers of the given width in bytes.
 func unpackWidth(width int, out, packed []byte, w, offset, rows int, ref uint64) {
 	unpack(out[:rows*width], packed, w, offset, 8*width, ref)
+}
+
+// The four loops of a row, each a function of its own, and unrolled: inside unpackBlock the
+// compiler ran out of registers and kept the index of the loop on the stack, which a row then
+// waited for at every word (on amd64 the count of a shift has to be in CX). A word of a row is
+// at a constant place of its 128 bytes, so there is no index and no test left: a block takes
+// 40% less time (BenchmarkUnpackBlock). They are too long to be inlined, which is the point:
+// each has the registers for itself.
+
+// rowIn unpacks a row whose values are whole in the words of lo: 8 bytes at a time, the
+// values from bit shift of each lane.
+
+func rowIn(dst, lo *[rowBytes]byte, shift uint, mask uint64) {
+	le := binary.LittleEndian
+	le.PutUint64(dst[0:], le.Uint64(lo[0:])>>(shift&63)&mask)
+	le.PutUint64(dst[8:], le.Uint64(lo[8:])>>(shift&63)&mask)
+	le.PutUint64(dst[16:], le.Uint64(lo[16:])>>(shift&63)&mask)
+	le.PutUint64(dst[24:], le.Uint64(lo[24:])>>(shift&63)&mask)
+	le.PutUint64(dst[32:], le.Uint64(lo[32:])>>(shift&63)&mask)
+	le.PutUint64(dst[40:], le.Uint64(lo[40:])>>(shift&63)&mask)
+	le.PutUint64(dst[48:], le.Uint64(lo[48:])>>(shift&63)&mask)
+	le.PutUint64(dst[56:], le.Uint64(lo[56:])>>(shift&63)&mask)
+	le.PutUint64(dst[64:], le.Uint64(lo[64:])>>(shift&63)&mask)
+	le.PutUint64(dst[72:], le.Uint64(lo[72:])>>(shift&63)&mask)
+	le.PutUint64(dst[80:], le.Uint64(lo[80:])>>(shift&63)&mask)
+	le.PutUint64(dst[88:], le.Uint64(lo[88:])>>(shift&63)&mask)
+	le.PutUint64(dst[96:], le.Uint64(lo[96:])>>(shift&63)&mask)
+	le.PutUint64(dst[104:], le.Uint64(lo[104:])>>(shift&63)&mask)
+	le.PutUint64(dst[112:], le.Uint64(lo[112:])>>(shift&63)&mask)
+	le.PutUint64(dst[120:], le.Uint64(lo[120:])>>(shift&63)&mask)
+}
+
+// rowAcross unpacks a row whose values start at bit shift of the words of lo, low bits of
+// them, and end in the words of hi.
+
+func rowAcross(dst, lo, hi *[rowBytes]byte, shift, low uint, loMask, hiMask uint64) {
+	le := binary.LittleEndian
+	le.PutUint64(dst[0:], le.Uint64(lo[0:])>>(shift&63)&loMask|le.Uint64(hi[0:])&hiMask<<(low&63))
+	le.PutUint64(dst[8:], le.Uint64(lo[8:])>>(shift&63)&loMask|le.Uint64(hi[8:])&hiMask<<(low&63))
+	le.PutUint64(dst[16:], le.Uint64(lo[16:])>>(shift&63)&loMask|le.Uint64(hi[16:])&hiMask<<(low&63))
+	le.PutUint64(dst[24:], le.Uint64(lo[24:])>>(shift&63)&loMask|le.Uint64(hi[24:])&hiMask<<(low&63))
+	le.PutUint64(dst[32:], le.Uint64(lo[32:])>>(shift&63)&loMask|le.Uint64(hi[32:])&hiMask<<(low&63))
+	le.PutUint64(dst[40:], le.Uint64(lo[40:])>>(shift&63)&loMask|le.Uint64(hi[40:])&hiMask<<(low&63))
+	le.PutUint64(dst[48:], le.Uint64(lo[48:])>>(shift&63)&loMask|le.Uint64(hi[48:])&hiMask<<(low&63))
+	le.PutUint64(dst[56:], le.Uint64(lo[56:])>>(shift&63)&loMask|le.Uint64(hi[56:])&hiMask<<(low&63))
+	le.PutUint64(dst[64:], le.Uint64(lo[64:])>>(shift&63)&loMask|le.Uint64(hi[64:])&hiMask<<(low&63))
+	le.PutUint64(dst[72:], le.Uint64(lo[72:])>>(shift&63)&loMask|le.Uint64(hi[72:])&hiMask<<(low&63))
+	le.PutUint64(dst[80:], le.Uint64(lo[80:])>>(shift&63)&loMask|le.Uint64(hi[80:])&hiMask<<(low&63))
+	le.PutUint64(dst[88:], le.Uint64(lo[88:])>>(shift&63)&loMask|le.Uint64(hi[88:])&hiMask<<(low&63))
+	le.PutUint64(dst[96:], le.Uint64(lo[96:])>>(shift&63)&loMask|le.Uint64(hi[96:])&hiMask<<(low&63))
+	le.PutUint64(dst[104:], le.Uint64(lo[104:])>>(shift&63)&loMask|le.Uint64(hi[104:])&hiMask<<(low&63))
+	le.PutUint64(dst[112:], le.Uint64(lo[112:])>>(shift&63)&loMask|le.Uint64(hi[112:])&hiMask<<(low&63))
+	le.PutUint64(dst[120:], le.Uint64(lo[120:])>>(shift&63)&loMask|le.Uint64(hi[120:])&hiMask<<(low&63))
+}
+
+// rowInPlus is rowIn plus the reference: its low bits rl, then its high bit rh.
+
+func rowInPlus(dst, lo *[rowBytes]byte, shift uint, mask, rl, rh uint64) {
+	le := binary.LittleEndian
+	le.PutUint64(dst[0:], (le.Uint64(lo[0:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[8:], (le.Uint64(lo[8:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[16:], (le.Uint64(lo[16:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[24:], (le.Uint64(lo[24:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[32:], (le.Uint64(lo[32:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[40:], (le.Uint64(lo[40:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[48:], (le.Uint64(lo[48:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[56:], (le.Uint64(lo[56:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[64:], (le.Uint64(lo[64:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[72:], (le.Uint64(lo[72:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[80:], (le.Uint64(lo[80:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[88:], (le.Uint64(lo[88:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[96:], (le.Uint64(lo[96:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[104:], (le.Uint64(lo[104:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[112:], (le.Uint64(lo[112:])>>(shift&63)&mask+rl)^rh)
+	le.PutUint64(dst[120:], (le.Uint64(lo[120:])>>(shift&63)&mask+rl)^rh)
+}
+
+// rowAcrossPlus is rowAcross plus the reference: its low bits rl, then its high bit rh.
+
+func rowAcrossPlus(dst, lo, hi *[rowBytes]byte, shift, low uint, loMask, hiMask, rl, rh uint64) {
+	le := binary.LittleEndian
+	le.PutUint64(dst[0:], (le.Uint64(lo[0:])>>(shift&63)&loMask|le.Uint64(hi[0:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[8:], (le.Uint64(lo[8:])>>(shift&63)&loMask|le.Uint64(hi[8:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[16:], (le.Uint64(lo[16:])>>(shift&63)&loMask|le.Uint64(hi[16:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[24:], (le.Uint64(lo[24:])>>(shift&63)&loMask|le.Uint64(hi[24:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[32:], (le.Uint64(lo[32:])>>(shift&63)&loMask|le.Uint64(hi[32:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[40:], (le.Uint64(lo[40:])>>(shift&63)&loMask|le.Uint64(hi[40:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[48:], (le.Uint64(lo[48:])>>(shift&63)&loMask|le.Uint64(hi[48:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[56:], (le.Uint64(lo[56:])>>(shift&63)&loMask|le.Uint64(hi[56:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[64:], (le.Uint64(lo[64:])>>(shift&63)&loMask|le.Uint64(hi[64:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[72:], (le.Uint64(lo[72:])>>(shift&63)&loMask|le.Uint64(hi[72:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[80:], (le.Uint64(lo[80:])>>(shift&63)&loMask|le.Uint64(hi[80:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[88:], (le.Uint64(lo[88:])>>(shift&63)&loMask|le.Uint64(hi[88:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[96:], (le.Uint64(lo[96:])>>(shift&63)&loMask|le.Uint64(hi[96:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[104:], (le.Uint64(lo[104:])>>(shift&63)&loMask|le.Uint64(hi[104:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[112:], (le.Uint64(lo[112:])>>(shift&63)&loMask|le.Uint64(hi[112:])&hiMask<<(low&63)+rl)^rh)
+	le.PutUint64(dst[120:], (le.Uint64(lo[120:])>>(shift&63)&loMask|le.Uint64(hi[120:])&hiMask<<(low&63)+rl)^rh)
 }

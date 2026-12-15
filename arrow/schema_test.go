@@ -93,11 +93,7 @@ func viewsAsPlain(v any) any {
 }
 
 func TestOracleSchemas(t *testing.T) {
-	ver, err := os.ReadFile("../.vortex-version")
-	if err != nil {
-		t.Fatal(err)
-	}
-	version := strings.TrimSpace(string(ver))
+	version := pinnedVersion()
 	raw, err := os.ReadFile("../testdata/arrow/" + version + ".schemas.json")
 	if err != nil {
 		t.Fatal(err)
@@ -108,8 +104,8 @@ func TestOracleSchemas(t *testing.T) {
 	}
 	var paths []string
 	for _, pat := range []string{
-		"../testdata/fixtures/" + version + "/*.vortex",
-		"../testdata/fixtures/" + version + "/extra/*.vortex",
+		fixtures + "/*.vortex",
+		fixtures + "/extra/*.vortex",
 		"../testdata/fixtures/compat/*/*.vortex",
 	} {
 		m, err := filepath.Glob(pat)

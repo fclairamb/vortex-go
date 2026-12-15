@@ -1,6 +1,11 @@
 # Fixtures the reference writer could not produce
 
-Written by `tools/oracle/genfixtures.py` for vortex-data 0.96.0. Nothing is faked: each entry below has no file.
+Written by `tools/oracle/genfixtures.py` for vortex-data 0.97.0. Nothing is faked: each entry below has no file.
+
+## masked.vortex
+
+- Identifier: `vortex.masked`
+- Tried: the default writer did not emit it for the data of genfixtures.py (masked)
 
 ## parquet_variant.vortex
 
