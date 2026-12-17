@@ -270,6 +270,34 @@ nothing, and counting its values costs what building it did.
 first.* What may still pay is the reference's whole rule, not this prune: with the exact
 count, no trial of the dictionary on the sample either, for every width (lead 1).
 
+### 13. Around the OnPair matcher: rows side by side, no branch, the last bytes (2026-12-17)
+
+The matcher itself was rewritten that day (see [the writes on linux](#the-writes-on-linuxamd64-2026-12-17)):
+twice as fast on its kernel. Three more changes were then measured on the parse of the JSON
+column of `dbbat_wide` (100,000 rows, 2.4 M tokens, interleaved binaries, a cloud container),
+and none paid:
+
+- **Four rows parsed side by side**, each with its own position, their codes gathered in a
+  buffer and copied in order: 62 → 57 to 64 ms, no direction. The length of a token is known
+  from the filters before the lookup that confirms it, and the processor already runs ahead on
+  that guess: the next token does not wait for the lookup. What costs is the guess that is
+  wrong (the first candidate is not a token, 1 time in 4), and a wrong guess in one row throws
+  away the work in flight for the three others.
+- **The two longest candidates looked up at once, the answer picked with no branch** (the
+  listing had its three `CMOV`): 61 to 64 ms alone or with the four rows. The length now
+  waits for two loads that are not in the first-level cache (the tables of a full dictionary
+  are 150 KB), where the guess did not wait.
+- **The last 8 bytes of a row read as one word and shifted**, instead of `wordAt`'s loop over
+  the bytes left: 60 to 62 ms against 60 to 63, nothing. One token in ten is there, and the
+  loop is short.
+
+*Lesson: a kernel that follows a chain from one item to the next is not always waiting for
+that chain. Count what the branch predictor has to guess (here: is the longest candidate a
+token) before trying to overlap the chains.* What is left there is the guess: with exact
+tables the first candidate is the token for 79% of the positions of that file, and with
+tables by the first 2, 3, 4, 6, 8 and 12 bytes for 92% (simulated with maps, not written):
+three more loads a token for about 10% of the parse, 2% of the write.
+
 ## Candidates of 2026-11-26, measured, waiting for a PR
 
 > **Read with the second session in mind.** The scan numbers of this section (candidate C,
@@ -540,6 +568,52 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    and the three-operand forms in the bit-unpacking and the shifts. It is the user's build
    flag, not ours, but if it gives 5 % on the scans it belongs in the README next to
    `OpenMapped`.
+
+## The writes on linux/amd64 (2026-12-17)
+
+The CI table of that day (`bf77eeb`, EPYC 7763): the scans are at or under the reference
+(the worst are `gen16/scan_range` 1.40 and `scan_full` 1.20 at 1 thread), and **the 19 worst
+ratios but two are writes**: `tpch_lineitem/write_compact` 2.97 at 4 threads and 1.72 at 1,
+`dbbat_narrow/write_default` 2.09 and 1.51, `tpch_lineitem/write_default` 1.92 and 1.37,
+`dbbat_wide/write_default` 1.65 and 1.68, `tpch_lineitem/write_none` 1.60 and 1.68. Profiles of
+the five, 1 thread, in a cloud container (a Xeon at 2.1 GHz, Go 1.27.5):
+
+- `dbbat_wide/write_default`: **`(*onPairState).match` 50%** (with `onPairHash` 9% inside),
+  then `cmpbody` 4% (the sort of the tokens), `classifyWords[uint8]` 3.6%;
+- `tpch_lineitem/write_default`: `match` 21%, the training of OnPair 8%, `getWidth` 6%,
+  `utf8.ValidString` 5%, `scanBytes` 6%;
+- `dbbat_narrow/write_default`: the UUID bytes 34% (`classifyWords[uint8]` 12%, `ByteCounts`
+  7%, `BitPack[uint8]` 10%), `match` 16%, `memmove` 6%;
+- `tpch_lineitem/write_compact`: Pco 45% (`train` 16%, `sortLatents` 14%, `symbols` 9%, `bin`
+  4.5%), `match` 10%;
+- `tpch_lineitem/write_none`: `(*dictEnc).codeRows` 29%, `utf8.ValidString` 10%, `memmove` 9%.
+
+**The matcher of OnPair, pushed.** `match` is the longest token at a position: 2.4 million
+times for the 100,000 rows of `dbbat_wide`, 57 ns each. It read the lengths of the tokens
+that start with the same **two** bytes (4,096 slots), and looked each length up in the table
+of the tokens, the longest first: counted on that file, **3.7 lookups a token**, each a hash
+of three multiplications and a mix, a slot, then the length and the two words of the token in
+three other arrays. Now:
+
+- three tables of lengths instead of one, read at once: the tokens of 8 to 16 bytes by their
+  first 8 bytes, of 4 to 7 by their first 4, of 2 or 3 by their first 2. **1.3 lookups a
+  token** (1.27 if the tables had no collision);
+- a slot holds the length with the id, and the two words of a token are side by side: a
+  lookup that finds reads two cache lines, not four;
+- the slot is the top bits of the three products, with no mix after, and the two masks of a
+  length come from a table: no branch on the length;
+- a token of one byte is not in the table: `single` finds it.
+
+The files are byte-identical (the longest token is the longest token). `BenchmarkOnPair`
+(internal/encode, 100,000 rows of JSON, interleaved with `main`, 6 runs): the parse 122 → 61 ms,
+50 → 25 ns a token (**−50%**, p=0.002); the training 22.8 → 16.8 ms (−26%, p=0.002). End to
+end, interleaved with `main`, 8 runs, 1 thread: `dbbat_wide/write_default` 350 → 254 ms
+(**−27%**, p=0.000), `clickbench_hits/write_default` 154 → 130 ms (−16%, p=0.000),
+`tpch_lineitem/write_default` 76.4 → 70.1 ms (−8%, p=0.002), `tpch_lineitem/write_compact`
+−2.4% (p=0.050), the four others without direction. The sizes of the tables were swept on the
+JSON of `dbbat_wide` (13/12/12 bits to 15/16/14): 61 → 52 ms from the smallest to the largest,
+14/14/12 is in between (52 KB, cleared at each training). What did not pay around it is
+[attempt 13](#13-around-the-onpair-matcher-rows-side-by-side-no-branch-the-last-bytes-2026-12-17).
 
 ## Where the time actually goes (profiles, 2026-11-24/25/26, M2 Pro)
 
