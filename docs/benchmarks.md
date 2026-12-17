@@ -14,7 +14,7 @@ same files:
 |---|---|---|
 | vortex-go | `bench_cases_test.go` (root module), `BenchmarkCases/<case>`, and `BenchmarkCases/<case>/mapped` for a case that reads | `go test -bench` |
 | bench/ | `bench/bench_test.go` (module `bench/`), `BenchmarkCases/<case>/vortex-go`, `/vortex-go-mapped` and `/parquet-go` | the cases parquet-go has (full scan, 3 columns, filter): the same rows, in a Vortex file and in a Parquet file, read into the same structs with each library |
-| Rust | `tools/bench-rust/`, a Cargo project, the `vortex` crate pinned to `.vortex-version` | release build, native |
+| Rust | `tools/bench-rust/`, a Cargo project, the `vortex` crate pinned to the newest published release, not newer than `.vortex-version` | release build, native |
 
 The data, a case is `<data>/<operation>`:
 
@@ -149,8 +149,12 @@ make bench-json     # the three harnesses, merged into bench.json (about 10 minu
 offline, with no Rust. `VORTEX_BENCH_ROWS` lowers the size of the generated file. `bench.json`
 is made by `bench/cmd/benchjson`, which reads the three outputs and matches them by case name.
 
-When the Rust crate moves, `tools/bench-rust/Cargo.toml` and `.vortex-version` move together
-(Renovate does it in one PR, `TestBenchRustPinFollowsVortexVersion` fails when only one did).
+The crates of a release reach crates.io after the `vortex-data` wheel (0.98.0: the wheel was out,
+the crates were not, and `make bench-rust` could not resolve `=0.98.0`). So `tools/bench-rust/Cargo.toml`
+pins the newest published crate, which may be older than `.vortex-version`, never newer
+(`TestBenchRustPinFollowsVortexVersion`). Renovate moves the pins of the Rust tools in their own PR,
+from crates.io (`.github/renovate.json`). The comparison is unchanged: both sides read and write the
+same rows, only the Rust release can lag the format release by a few days.
 
 ## Arrow adapter
 

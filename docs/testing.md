@@ -273,7 +273,7 @@ encoding choice to the writer, and upstream's own compatibility check
   - parquet-go on the same data, in a separate module under `bench/` so it stays out of
     our `go.mod`,
   - the Rust reference, measured natively on the same machine by a Cargo project
-    (`tools/bench-rust/`, pinned to `.vortex-version`). Rust is needed in `bench.yml` only,
+    (`tools/bench-rust/`, pinned to the newest published crate, not newer than `.vortex-version`). Rust is needed in `bench.yml` only,
     never in `go test ./...` or `make check`.
 - History: `bench.yml` runs the three on every merge to `main` (one runner, 15 minutes at
   most) and appends `bench.json` to `history.jsonl` on the `bench-data` branch. The cases

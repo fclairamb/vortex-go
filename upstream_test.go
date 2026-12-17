@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -167,8 +168,40 @@ func cargoPin(cargo string) (string, bool) {
 	return m[1], true
 }
 
-// The Rust benchmark harness is pinned to the release of .vortex-version: Renovate moves both
-// in one PR, and this fails when only one moved.
+// pinFollows reports what is wrong with a crate pin: the crates of a release reach crates.io after
+// the wheel of vortex-data (0.98.0, 2026-12-17: the wheel was out, the crates were not), so the pin
+// of the Rust tools may be older than .vortex-version, never newer, and has the same major.minor.patch
+// shape. Renovate moves the pins on their own PR, from crates.io, once the crates are published.
+func pinFollows(pin, version string) string {
+	parse := func(v string) [3]int {
+		var n [3]int
+		for i, p := range strings.Split(v, ".") {
+			n[i], _ = strconv.Atoi(p)
+		}
+		return n
+	}
+	if p, v := parse(pin), parse(version); p[0] != v[0] || p[1] > v[1] || (p[1] == v[1] && p[2] > v[2]) {
+		return "pins vortex " + pin + ", ahead of or foreign to .vortex-version " + version + ": a crate is never newer than the release it follows"
+	}
+	return ""
+}
+
+func TestPinFollows(t *testing.T) {
+	for _, c := range []struct {
+		pin, version string
+		ok           bool
+	}{
+		{"0.98.0", "0.98.0", true}, {"0.97.0", "0.98.0", true}, {"0.98.0", "0.98.1", true},
+		{"0.98.1", "0.98.0", false}, {"0.99.0", "0.98.0", false}, {"1.0.0", "0.98.0", false},
+	} {
+		if msg := pinFollows(c.pin, c.version); (msg == "") != c.ok {
+			t.Errorf("%s vs %s: %q", c.pin, c.version, msg)
+		}
+	}
+}
+
+// The Rust benchmark harness is pinned to a release of the vortex crate that .vortex-version has
+// reached (see pinFollows).
 func TestBenchRustPinFollowsVortexVersion(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("tools", "bench-rust", "Cargo.toml"))
 	if err != nil {
@@ -178,12 +211,12 @@ func TestBenchRustPinFollowsVortexVersion(t *testing.T) {
 	if !ok {
 		t.Fatal("tools/bench-rust/Cargo.toml has no `vortex = { version = \"=x.y.z\" }` line")
 	}
-	if version := pinnedVersion(t); pin != version {
-		t.Fatalf("tools/bench-rust/Cargo.toml pins vortex %s, .vortex-version is %s: change both", pin, version)
+	if msg := pinFollows(pin, pinnedVersion(t)); msg != "" {
+		t.Fatal("tools/bench-rust/Cargo.toml " + msg)
 	}
 }
 
-// The Variant reader of the interop tests is pinned to the same release, for the vortex crate and
+// The Variant reader of the interop tests is pinned the same way, for the vortex crate and
 // for vortex-parquet-variant.
 func TestVariantJSONPinFollowsVortexVersion(t *testing.T) {
 	raw, err := os.ReadFile(filepath.Join("tools", "variantjson", "Cargo.toml"))
@@ -195,12 +228,12 @@ func TestVariantJSONPinFollowsVortexVersion(t *testing.T) {
 	if !ok {
 		t.Fatal("tools/variantjson/Cargo.toml has no `vortex = { version = \"=x.y.z\" }` line")
 	}
-	if pin != version {
-		t.Fatalf("tools/variantjson/Cargo.toml pins vortex %s, .vortex-version is %s: change both", pin, version)
+	if msg := pinFollows(pin, version); msg != "" {
+		t.Fatal("tools/variantjson/Cargo.toml " + msg)
 	}
 	m := regexp.MustCompile(`(?m)^vortex-parquet-variant\s*=\s*"=(\d+\.\d+\.\d+)"`).FindStringSubmatch(string(raw))
-	if m == nil || m[1] != version {
-		t.Fatalf("tools/variantjson/Cargo.toml: vortex-parquet-variant is %v, .vortex-version is %s: change both", m, version)
+	if m == nil || pinFollows(m[1], version) != "" || m[1] != pin {
+		t.Fatalf("tools/variantjson/Cargo.toml: vortex-parquet-variant is %v, vortex is %s (.vortex-version %s): they move together", m, pin, version)
 	}
 }
 

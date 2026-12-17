@@ -7,8 +7,11 @@ Renovate watches the `vortex-data` package on PyPI. On each release it opens a P
 only changes `.vortex-version`, with upstream's release notes. It is never merged
 automatically. CI is red on that PR until the refresh is in and the Go code follows.
 
-The `vortex` crate of `tools/bench-rust/Cargo.toml` is pinned to the same release (`=x.y.z`):
-Renovate moves it with `.vortex-version`, and `upstream_test.go` fails when the two differ.
+The `vortex` crates of `tools/*/Cargo.toml` (bench-rust, variantjson, vectors) are pinned
+(`=x.y.z`) to the newest release on crates.io. The crates come out after the PyPI wheel, so on a
+`.vortex-version` PR they are still the previous release, and the interop gate reads the new
+files with them. Renovate moves them in their own PR once crates.io has the release;
+`upstream_test.go` fails when a pin is newer than `.vortex-version`.
 
 Upstream is `https://github.com/vortex-data/vortex`. Tags have no prefix (`0.93.0`).
 

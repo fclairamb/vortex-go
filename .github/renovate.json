@@ -6,17 +6,26 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "The upstream Vortex release this implementation follows: .vortex-version and the pin of the Rust benchmark harness, in one PR",
+      "description": "The upstream Vortex release this implementation follows: .vortex-version, from PyPI (the wheel is out before the Rust crates)",
       "managerFilePatterns": [
-        "/^\\.vortex-version$/",
-        "/^tools/bench-rust/Cargo\\.toml$/"
+        "/^\\.vortex-version$/"
       ],
       "matchStrings": [
-        "^(?<currentValue>\\d+\\.\\d+\\.\\d+)\\s*$",
-        "^vortex\\s*=\\s*\\{[^}]*version\\s*=\\s*\"=(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+        "^(?<currentValue>\\d+\\.\\d+\\.\\d+)\\s*$"
       ],
       "depNameTemplate": "vortex-data",
       "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
+      "description": "The vortex crates pinned by the Rust tools (bench-rust, variantjson, vectors): from crates.io, so a pin never gets ahead of the published crates (0.98.0, 2026-12-17: the PyPI wheel was out, the crates were not, and the bench harness could not build). upstream_test.go wants the pins not newer than .vortex-version.",
+      "managerFilePatterns": [
+        "/^tools/[^/]+/Cargo\\.toml$/"
+      ],
+      "matchStrings": [
+        "^(?<depName>vortex(?:-[a-z-]+)?)\\s*=\\s*(?:\\{[^}]*version\\s*=\\s*)?\"=(?<currentValue>\\d+\\.\\d+\\.\\d+)\""
+      ],
+      "datasourceTemplate": "crate"
     }
   ],
   "packageRules": [
@@ -111,7 +120,7 @@
       "enabled": false
     },
     {
-      "description": "The vortex crates of tools/* follow .vortex-version: they move with a Vortex update (the vortex-data PR and docs/upstream-update.md), never alone. A lone cargo bump of vortex 0.94.0 was automerged on 2026-11-24 and broke Build (the pin tests want the same version as .vortex-version).",
+      "description": "The vortex crates of tools/* move together, on their own PR, through the regex manager above (from crates.io), never through the cargo manager: a lone cargo bump of vortex 0.94.0 was automerged on 2026-11-24 and broke Build (the pin tests want them not newer than .vortex-version). The release PR of .vortex-version does not touch them.",
       "matchManagers": [
         "cargo"
       ],
@@ -127,6 +136,17 @@
         "github.com/fclairamb/vortex-go"
       ],
       "enabled": false
+    },
+    {
+      "description": "The vortex crates of the Rust tools, one PR, once crates.io has the release.",
+      "matchDatasources": [
+        "crate"
+      ],
+      "matchPackageNames": [
+        "vortex",
+        "/^vortex-/"
+      ],
+      "groupName": "vortex crates (Rust tools)"
     }
   ]
 }

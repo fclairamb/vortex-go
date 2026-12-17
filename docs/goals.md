@@ -64,18 +64,18 @@ Writer, done when:
 - The compressor picks encodings per chunk, like the reference one, and our files are at
   most 10% larger than the reference writer's on TPC-H and ClickBench.
 
-Measured on 0.97.0 (`testdata/size-ratios.json`, our size over the reference's, see
+Measured on 0.98.0 (`testdata/size-ratios.json`, our size over the reference's, see
 docs/testing.md section 4):
 
 | Data | Default | Compact |
 |---|---|---|
-| TPC-H `lineitem` | 0.995 | 1.003 |
-| TPC-H `orders` | 0.995 | 0.994 |
-| ClickBench `hits_5k` | 0.998 | 0.899 |
+| TPC-H `lineitem` | 0.995 | 1.004 |
+| TPC-H `orders` | 0.996 | 0.995 |
+| ClickBench `hits_5k` | 1.005 | 0.914 |
 
 `vortex.onpair` is written next to FSST: the compressor keeps the smaller of the two on the
 sample of each chunk, as the reference does. The reference file of `hits_5k` holds OnPair
-arrays, which is why its `Default` ratio fell from 1.077 to 0.984. On the string columns of
+arrays, which is why its `Default` ratio fell from 1.077 to 0.984. On 0.98.0 the reference files got smaller (`hits_5k` -0.7% regular, -1.6% compact, TPC-H -0.1% to -0.4%) while ours did not move, so the ratios rose a little and were re-measured with `SIZE_RATIOS_UPDATE=1`. On the string columns of
 `default_mixed`, our OnPair output is within a few bytes of the reference's.
 
 The reference writer of 0.94.0 makes the TPC-H files 11 to 16% smaller than 0.93.0's, and our

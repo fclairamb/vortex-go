@@ -1,6 +1,6 @@
 {
-  "version": "0.97.0",
-  "generated_at": "2026-12-09T04:27:36.077246+00:00",
+  "version": "0.98.0",
+  "generated_at": "2026-12-17T14:09:09.883071+00:00",
   "fixtures": [
     {
       "name": "primitives.vortex",
@@ -185,37 +185,37 @@
     {
       "name": "constant.vortex",
       "description": "Constant-value columns (int, float, string, bool, null) for Constant encoding",
-      "sha256": "d2510e44a85d209b3d3bb3d982dba8862461f49c295d49125694261d502c4724"
+      "sha256": "4fa3b1c04911921bcd8b25984885a87b9f3a9489df64879217259470fe215348"
     },
     {
       "name": "tpch_lineitem.regular.vortex",
       "description": "TPC-H lineitem table at scale factor 0.01 with decimals, dates, and strings",
-      "sha256": "61c44f2adc71578ed195f0fc1b5d104a199bc8fe47ae4d0b970ae250cfde7db3"
+      "sha256": "e06e2fbbc340f56df44bfca6f432f0609b96b220c9044bd37a8318ae34bb178a"
     },
     {
       "name": "tpch_lineitem.compact.vortex",
       "description": "TPC-H lineitem table at scale factor 0.01 with decimals, dates, and strings",
-      "sha256": "f1b47b592557f3bfbff860f5d175a37e2bc4d9bb59336b135560ebfedf2db613"
+      "sha256": "f3b019ed0a651de81d5574d2e1393f6aa1a36ad5d2b452b52d21c46767c9859d"
     },
     {
       "name": "tpch_orders.regular.vortex",
       "description": "TPC-H orders table at scale factor 0.01 with decimals, dates, and strings",
-      "sha256": "2b5d680c787b39220c4f965c4ba48c7b23d4317e1919d8468386e499f8688209"
+      "sha256": "ed1f858a9fed8f23cabaf5e9cde88a47b1038defa4c4222ffefd861f1fb93812"
     },
     {
       "name": "tpch_orders.compact.vortex",
       "description": "TPC-H orders table at scale factor 0.01 with decimals, dates, and strings",
-      "sha256": "d837080eab9b6fdc7b5b2a68bb8f59979b341c3113da91d572d50153bf24f984"
+      "sha256": "1b0f30ea531d4eeb8590ddc2ed49dd0a66ab69db1cedc2cec8d5451c8fb5612a"
     },
     {
       "name": "clickbench_hits_5k.regular.vortex",
       "description": "5000 rows (5x1000 from random offsets) of ClickBench hits dataset with wide schema of primitives and strings",
-      "sha256": "927954858b3eb36f55ae793cc29964ec45c7ac8705b2d82af61ddf7746217992"
+      "sha256": "979059eb6e7bc432874952c0ecc511d13c3d9e3140b9f604da1ce91d82f20b39"
     },
     {
       "name": "clickbench_hits_5k.compact.vortex",
       "description": "5000 rows (5x1000 from random offsets) of ClickBench hits dataset with wide schema of primitives and strings",
-      "sha256": "95e9012f13e8fa26ea8263259fb44e5a015e5a482baaddf77bad9ca14f1b5df5"
+      "sha256": "8c6b95b79c8f3af8dcfc7612b3e1646b21530222fd7cf7dae802ca1416dcbb02"
     }
   ]
 }
