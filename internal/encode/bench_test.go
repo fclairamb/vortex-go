@@ -1,6 +1,7 @@
 package encode
 
 import (
+	"fmt"
 	"math/rand/v2"
 	"testing"
 )
@@ -64,4 +65,35 @@ func BenchmarkEncode(b *testing.B) {
 			b.ReportMetric(float64(n)*float64(b.N)/b.Elapsed().Seconds(), "values/s")
 		})
 	}
+}
+
+// BenchmarkOnPair is the two loops of OnPair on 100,000 rows of JSON of about 150 bytes, whose
+// dictionary fills: the training, which reads 15% of the bytes, and the parse of every row with
+// the dictionary it made. Both are the longest token at a position, which the parse asks more
+// than 2 million times. MB/s is of the bytes read.
+func BenchmarkOnPair(b *testing.B) {
+	rng := rand.New(rand.NewPCG(1, 2))
+	rows := make([][]byte, 100000)
+	total := 0
+	for i := range rows {
+		rows[i] = fmt.Appendf(nil, `{"amount":%v,"created_at":"2023-11-%02dT%02d:%02d:%02dZ","email":"user%d@example.com","id":%d,"note":"order %d for customer %d","status":%q}`,
+			rng.Float64()*1000, 1+rng.IntN(28), rng.IntN(24), rng.IntN(60), rng.IntN(60), rng.IntN(50000), i, rng.IntN(1e6), rng.IntN(5000),
+			[]string{"active", "pending", "closed"}[rng.IntN(3)])
+		total += len(rows[i])
+	}
+	s := New().onPairState()
+	b.Run("train", func(b *testing.B) {
+		b.SetBytes(int64(float64(total) * onPairFraction))
+		for b.Loop() {
+			s.train(rows, nil, total, onPairFraction)
+		}
+	})
+	b.Run("parse", func(b *testing.B) {
+		s.train(rows, nil, total, onPairFraction)
+		b.SetBytes(int64(total))
+		for b.Loop() {
+			s.parse(rows, nil)
+		}
+		b.ReportMetric(float64(b.Elapsed().Nanoseconds())/float64(b.N)/float64(len(s.codes)), "ns/token")
+	})
 }

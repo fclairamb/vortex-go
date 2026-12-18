@@ -51,14 +51,17 @@ type onPairState struct {
 	pairCount int
 	n         int
 	rng       uint64
-	w0, w1    [onPairMaxTokens]uint64 // the words of the bytes of each token
+	words     [onPairMaxTokens][2]uint64 // the bytes of each token of 2 bytes or more, as two words
 	ends      [onPairMaxTokens + 1]uint32
-	lens      [onPairLensSlots]uint32 // bit l is set when a token of l bytes starts with the two bytes of the slot
-	single    [256]uint16
-	slots     [onPairSlots]uint16 // the id + 1 of the token of each slot of a hash of its words
-	rank      [onPairMaxTokens]uint16
-	perm      [onPairMaxTokens]uint16
-	tlen      [onPairMaxTokens]uint8
+	// the lengths of the tokens by the bytes they start with, a bit for each: 8 to 16 bytes by
+	// their first 8 (bit l-8), 4 to 7 by their first 4 and 2 or 3 by their first 2 (bit l)
+	long   [onPairLongSlots]uint16
+	mid    [onPairMidSlots]uint8
+	short  [onPairShortSlots]uint8
+	single [256]uint16
+	slots  [onPairSlots]uint16 // (l-1)<<12 | id for the token of 2 bytes or more of each slot of a hash of its words
+	rank   [onPairMaxTokens]uint16
+	perm   [onPairMaxTokens]uint16
 }
 
 func (e *Encoder) onPairState() *onPairState {
@@ -68,29 +71,51 @@ func (e *Encoder) onPairState() *onPairState {
 	return e.op
 }
 
-// onPairLensSlots is the size of the table of the lengths of the tokens by their first two bytes.
-const onPairLensSlots = 1 << 12
+// The sizes of the tables of the lengths of the tokens by the bytes they start with, and of the
+// table of the tokens. A slot that two starts share gives the lengths of both, and each length
+// that is not a token costs a lookup that fails: with 4096 slots for the 4 bytes, a third of the
+// starts met one. A dictionary has at most 3840 tokens of 2 bytes or more.
+const (
+	onPairLongBits   = 14
+	onPairLongSlots  = 1 << onPairLongBits
+	onPairMidBits    = 14
+	onPairMidSlots   = 1 << onPairMidBits
+	onPairShortBits  = 12
+	onPairShortSlots = 1 << onPairShortBits
+	onPairSlotBits   = 14
+)
 
-// onPairLensKey is the slot of the tokens that start with the bytes a and b.
-func onPairLensKey(a, b byte) uint32 {
-	return (uint32(a)<<8 | uint32(b)) * 2654435761 >> 20
+// The slots of the tokens that start with the first 8, 4 and 2 bytes of the word w.
+func onPairLongKey(w uint64) uint64 { return w * 0x9e3779b97f4a7c15 >> (64 - onPairLongBits) }
+func onPairMidKey(w uint64) uint32  { return uint32(w) * 2654435761 >> (32 - onPairMidBits) }
+func onPairShortKey(w uint64) uint32 {
+	return uint32(uint16(w)) * 2654435761 >> (32 - onPairShortBits)
 }
 
-func onPairHash(a, b uint64, l int) uint64 {
-	h := a*0x9e3779b97f4a7c15 ^ b*0xc2b2ae3d27d4eb4f ^ uint64(l)*0x165667b19e3779f9
+// onPairSlot is the first slot of the token of l bytes whose words are a and b.
+func onPairSlot(a, b uint64, l int) uint64 {
+	return (a*0x9e3779b97f4a7c15 ^ b*0xc2b2ae3d27d4eb4f ^ uint64(l)*0x165667b19e3779f9) >> (64 - onPairSlotBits)
+}
+
+// onPairHash is the hash of a pair of tokens, for a table of any size.
+func onPairHash(a uint64) uint64 {
+	h := a * 0x9e3779b97f4a7c15
 	h ^= h >> 32
 	h *= 0xd6e8feb86659fd93
 	return h ^ h>>29
 }
 
+// onPairMasks are the masks of the two words of a token of l bytes.
+var onPairMasks = func() (m [onPairMaxToken + 1][2]uint64) {
+	for l := range m {
+		m[l] = [2]uint64{lowBytes(min(l, 8)), lowBytes(max(l-8, 0))}
+	}
+	return m
+}()
+
 // onPairWords is the bytes of b (at most 16) as two little-endian words, zero past the end.
 func onPairWords(b []byte, l int) (uint64, uint64) {
-	a, c := wordAt(b, 0), uint64(0)
-	if l > 8 {
-		c = wordAt(b, 8)
-		return a, c & lowBytes(l-8)
-	}
-	return a & lowBytes(l), 0
+	return wordAt(b, 0) & onPairMasks[l][0], wordAt(b, 8) & onPairMasks[l][1]
 }
 
 // lowBytes is the mask of the first n (0 to 8) bytes of a word.
@@ -101,12 +126,17 @@ func lowBytes(n int) uint64 {
 	return 1<<(8*n) - 1
 }
 
+// clear empties the dictionary.
+func (s *onPairState) clear() {
+	s.bytes, s.n = s.bytes[:0], 0
+	s.long, s.mid, s.short = [onPairLongSlots]uint16{}, [onPairMidSlots]uint8{}, [onPairShortSlots]uint8{}
+	s.slots = [onPairSlots]uint16{}
+	s.ends[0] = 0
+}
+
 // reset empties the dictionary and makes it the 256 bytes, in the order of their values.
 func (s *onPairState) reset() {
-	s.bytes = s.bytes[:0]
-	s.n, s.lens = 0, [onPairLensSlots]uint32{}
-	clear(s.slots[:])
-	s.ends[0] = 0
+	s.clear()
 	for b := range 256 {
 		s.single[b] = uint16(b)
 		s.add([]byte{byte(b)})
@@ -119,16 +149,24 @@ func (s *onPairState) add(tok []byte) int {
 	s.n++
 	s.bytes = append(s.bytes, tok...)
 	s.ends[id+1] = uint32(len(s.bytes))
-	s.tlen[id] = uint8(l)
-	s.w0[id], s.w1[id] = onPairWords(tok, l)
-	if l > 1 {
-		s.lens[onPairLensKey(tok[0], tok[1])] |= 1 << l
+	if l == 1 {
+		return id // a byte is found by single
 	}
-	i := onPairHash(s.w0[id], s.w1[id], l) & (onPairSlots - 1)
+	a, c := onPairWords(tok, l)
+	s.words[id] = [2]uint64{a, c}
+	switch {
+	case l >= 8:
+		s.long[onPairLongKey(a)] |= 1 << (l - 8)
+	case l >= 4:
+		s.mid[onPairMidKey(a)] |= 1 << l
+	default:
+		s.short[onPairShortKey(a)] |= 1 << l
+	}
+	i := onPairSlot(a, c, l)
 	for s.slots[i] != 0 {
 		i = (i + 1) & (onPairSlots - 1)
 	}
-	s.slots[i] = uint16(id + 1)
+	s.slots[i] = uint16(l-1)<<12 | uint16(id)
 	return id
 }
 
@@ -136,27 +174,17 @@ func (s *onPairState) token(id int) []byte { return s.bytes[s.ends[id]:s.ends[id
 
 // match is the id and the length of the longest token that starts b, which is not empty.
 func (s *onPairState) match(b []byte) (id, l int) {
-	w0, w1 := wordAt(b, 0), uint64(0)
-	if len(b) > 8 {
-		w1 = wordAt(b, 8)
-	}
-	// the lengths of the tokens that start with these two bytes (or collide with them), up to the bytes left
-	var cand uint32
-	if len(b) > 1 {
-		cand = s.lens[onPairLensKey(b[0], b[1])] & (1<<(min(len(b), onPairMaxToken)+1) - 1)
-	}
+	w0, w1 := wordAt(b, 0), wordAt(b, 8)
+	// the lengths of the tokens that start with these bytes (or collide with them), up to the bytes left
+	cand := uint32(s.long[onPairLongKey(w0)])<<8 | uint32(s.mid[onPairMidKey(w0)]) | uint32(s.short[onPairShortKey(w0)])
+	cand &= 1<<(min(len(b), onPairMaxToken)+1) - 1
 	for cand != 0 {
 		l = bits.Len32(cand) - 1
 		cand &^= 1 << l
-		a, c := w0, w1
-		if l > 8 {
-			c &= lowBytes(l - 8)
-		} else {
-			a, c = a&lowBytes(l), 0
-		}
-		for i := onPairHash(a, c, l) & (onPairSlots - 1); s.slots[i] != 0; i = (i + 1) & (onPairSlots - 1) {
-			if t := int(s.slots[i]) - 1; int(s.tlen[t]) == l && s.w0[t] == a && s.w1[t] == c {
-				return t, l
+		w := [2]uint64{w0 & onPairMasks[l][0], w1 & onPairMasks[l][1]}
+		for i := onPairSlot(w[0], w[1], l); s.slots[i] != 0; i = (i + 1) & (onPairSlots - 1) {
+			if t := int(s.slots[i]); t>>12 == l-1 && s.words[t&(onPairMaxTokens-1)] == w {
+				return t & (onPairMaxTokens - 1), l
 			}
 		}
 	}
@@ -169,7 +197,7 @@ func (s *onPairState) increment(key uint32) uint8 {
 		s.growPairs()
 	}
 	mask := len(s.pairs) - 1
-	for i := int(onPairHash(uint64(key), 0, 0)) & mask; ; i = (i + 1) & mask {
+	for i := int(onPairHash(uint64(key))) & mask; ; i = (i + 1) & mask {
 		p := &s.pairs[i]
 		if !p.used {
 			*p = onPairPair{key: key, count: 1, used: true}
@@ -188,7 +216,7 @@ func (s *onPairState) increment(key uint32) uint8 {
 // forget resets the count of the pair key, which is in the table.
 func (s *onPairState) forget(key uint32) {
 	mask := len(s.pairs) - 1
-	for i := int(onPairHash(uint64(key), 0, 0)) & mask; s.pairs[i].used; i = (i + 1) & mask {
+	for i := int(onPairHash(uint64(key))) & mask; s.pairs[i].used; i = (i + 1) & mask {
 		if s.pairs[i].key == key {
 			s.pairs[i].count = 0
 			return
@@ -205,7 +233,7 @@ func (s *onPairState) growPairs() {
 			continue
 		}
 		mask := size - 1
-		i := int(onPairHash(uint64(p.key), 0, 0)) & mask
+		i := int(onPairHash(uint64(p.key))) & mask
 		for s.pairs[i].used {
 			i = (i + 1) & mask
 		}
@@ -383,10 +411,7 @@ func (s *onPairState) load(dict []byte, ends []uint32) bool {
 	if n < 256 || n > onPairMaxTokens || ends[0] != 0 || int(ends[n]) > len(dict) {
 		return false
 	}
-	s.bytes = s.bytes[:0]
-	s.n, s.lens = 0, [onPairLensSlots]uint32{}
-	clear(s.slots[:])
-	s.ends[0] = 0
+	s.clear()
 	var seen [256]bool
 	for i := range n {
 		if ends[i+1] <= ends[i] || ends[i+1]-ends[i] > onPairMaxToken {
