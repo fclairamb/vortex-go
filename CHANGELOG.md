@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.3](https://github.com/fclairamb/vortex-go/compare/v0.4.2...v0.4.3) (2026-12-18)
+
+
+### Performance Improvements
+
+* writes are up to 27% faster (dbbat_wide -27%, clickbench_hits -16%, tpch_lineitem -8%): the OnPair string encoder finds the longest token in 1.3 lookups instead of 3.7, from three tables keyed on the first 8, 4 and 2 bytes; the files written are byte-identical ([#126](https://github.com/fclairamb/vortex-go/issues/126)) ([4a2777f](https://github.com/fclairamb/vortex-go/commit/4a2777f18a4a4d1650e335946f59ec261bd21aa0))
+
+
+### Bug Fixes
+
+* **deps:** follow the Vortex format v0.98.0 (files written by vortex-data 0.98.0 are read and checked against its fixtures), and update parquet-go to v0.34.0 and klauspost/compress to v1.21.0 ([#125](https://github.com/fclairamb/vortex-go/issues/125), [#124](https://github.com/fclairamb/vortex-go/issues/124), [#122](https://github.com/fclairamb/vortex-go/issues/122)) ([bf77eeb](https://github.com/fclairamb/vortex-go/commit/bf77eebb408a4f5214f3838b5b75fd807e45780f), [f1d1e59](https://github.com/fclairamb/vortex-go/commit/f1d1e590d8e4586697dbde08230dcb1e2cdb8ca8), [1c26418](https://github.com/fclairamb/vortex-go/commit/1c264185e038ba50342178e1f39384265730629f))
+
 ## [0.4.2](https://github.com/fclairamb/vortex-go/compare/v0.4.1...v0.4.2) (2026-12-10)
 
 
