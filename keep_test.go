@@ -147,7 +147,9 @@ func TestKeepSomeBatches(t *testing.T) {
 	if pool.Park(0, func() {}) {
 		t.Fatal("a Hold is left after every release")
 	}
-	if after := minScanAllocs(t, f, 500); after > before && !raceEnabled { // unreliable under it
+	// A Keep that leaked its memory would cost allocations on every batch, tens of them; one
+	// or two more come from the runtime (a GC emptying a sync.Pool) and failed main once.
+	if after := minScanAllocs(t, f, 500); after > before+2 && !raceEnabled { // unreliable under it
 		t.Errorf("a scan that keeps nothing allocates %v times, %v before any Keep", after, before)
 	}
 }
