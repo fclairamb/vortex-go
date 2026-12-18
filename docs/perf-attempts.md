@@ -657,6 +657,57 @@ JSON of `dbbat_wide` (13/12/12 bits to 15/16/14): 61 → 52 ms from the smallest
   gathered. The allocator still gives 87% of the bytes, 48 MB a scan; the headers that a kept
   batch copies, and its picked rows, about 2 MB.
 
+## The cores of a small write (2026-12-17)
+
+On the CI table of that day (`bf77eeb`), the worst ratio was `tpch_lineitem/write_compact`
+at 4 threads, 2.97, and the write barely gained from the cores: 168 ms at 1 thread, 143 ms at
+4, where the reference went from 98 to 48. In a cloud container the CPU profile at 4 threads
+said the same another way: 179% of a core used, of 400%. A profile does not say who waits:
+what did is **a `time.Now` around `drain`, `compressWaiting` and `finishAlone`**, printed for
+one write (removed after).
+
+```
+  compress utf8         rows=32768 28.6ms     <- the end of Write: one chunk, alone
+drain 1 chunks 28.7ms
+Write 45.3ms
+  compress i64 ... date ... (11 chunks) 1 to 10 ms each
+  compress utf8         rows=27407 23.8ms
+drain 12 chunks 35.2ms                        <- Close: every core
+```
+
+`l_comment` is the only column of the file that fills a chunk (1 MiB) before the end, and
+`writeRows` ended with a `drain`: that chunk was compressed alone, three cores idle, a third of
+the write. It is the general case, not one file: **a `RowWriter` writes 8,192 rows at a
+time**, so each chunk that fills is compressed alone at the end of its `Write`, and so is any
+writer fed in small batches. The queue of chunks only ever held several of them inside one
+large `Write`.
+
+**Pushed: the chunks that are full wait for the next `Write`, or for `Close`, unless four of
+them wait** (`writeQueue`, a constant and not the number of cores: the file must not depend
+on it). Interleaved with `main`, 8 runs, 4 threads: `tpch_lineitem/write_default` 47.2 →
+30.4 ms (**−36%**, p=0.000), `write_compact` 93.3 → 65.2 ms (**−30%**, p=0.000),
+`BenchmarkWriteRows` (a `RowWriter`, 1 M rows of 4 columns) 133.7 → 120.4 ms (−10%, p=0.001),
+`clickbench_hits/write_compact` −5% (p=0.050), the 13 others without direction; at 1 thread
+nothing moves. The files hold the same chunks, their segments in another order (8 and 96
+bytes less for the two files of TPC-H).
+
+The cost is memory, and it is what chose the number. `TestPeakHeapWhileWriting` (5 M rows of
+4 columns, 100,000 a `Write`, a bound of 64 MB) and, in another session where the container
+was slower, the three variants interleaved, 10 runs, 4 threads:
+
+| at the end of a `Write` | peak heap | `tpch_lineitem/write_default` | `BenchmarkWriteRows` |
+|---|---|---|---|
+| every chunk that waits is compressed (`main`) | 35 MB | 55.5 ms | 158.6 ms, 36 MiB/op |
+| four or more are (pushed) | 43 MB | 37.6 ms (−32%) | 147.0 ms (−7%, p=0.015), 46 MiB/op |
+| none is, the queue fills (16 chunks) | **81 MB** | 36.5 ms (−34%) | 142.8 ms (−10%, p=0.007), 96 MiB/op |
+
+The whole queue gives 3% more at most on 4 cores, inside the noise, and breaks the bound of
+the test: not kept. On a machine of 16 cores it would use more of them for a `RowWriter`,
+which `writeQueue = 4` does not: to measure there before raising it.
+
+*Lesson: when a case does not gain from the cores, time the steps of one run before reading a
+profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
+
 ## Open decisions, waiting on the owner
 
 1. **What `None` promises.** Keeping dictionaries and zone statistics (small files) or dropping

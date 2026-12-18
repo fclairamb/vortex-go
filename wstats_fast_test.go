@@ -129,6 +129,50 @@ func TestQueueOfChunks(t *testing.T) {
 	}
 }
 
+// TestChunksWaitForTheNextWrite feeds a writer a block of rows at a time, as a RowWriter does: a
+// chunk that is full at the end of a Write waits for the ones of the next Writes, and they are
+// compressed together when writeQueue of them wait, not one at a time, each alone on its core.
+// The rows are the ones of a file written in one Write.
+func TestChunksWaitForTheNextWrite(t *testing.T) {
+	lowered(t, &chunkBytes, 20_000)
+	lowered(t, &rowBlock, 512)
+	const rows = 40_000
+	s, cols := wideColumns(rows, "random")
+	var buf bytes.Buffer
+	w := NewWriter(&buf, s, WriteOptions{})
+	most, drains := 0, 0
+	part := make([]Data, len(cols))
+	for lo := 0; lo < rows; lo += rowBlock {
+		for i, f := range s.Fields() {
+			part[i] = sliceOf(cols[i], f.Type, lo, min(rows, lo+rowBlock))
+		}
+		before := len(w.queue)
+		if err := w.Write(part...); err != nil {
+			t.Fatal(err)
+		}
+		if n := len(w.queue); n >= writeQueue {
+			t.Fatalf("%d chunks wait at the end of a Write", n)
+		} else if n < before {
+			drains++
+		}
+		most = max(most, len(w.queue))
+	}
+	if most == 0 || drains == 0 {
+		t.Fatalf("at most %d chunks waited from a Write to the next, and they were compressed %d times", most, drains)
+	}
+	if err := w.Close(); err != nil {
+		t.Fatal(err)
+	}
+	got, err := digest(openBytes(t, buf.Bytes()), &scanOptions{batchRows: 1000})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := digest(openBytes(t, writeWith(t, Default, s, cols, rows)), &scanOptions{batchRows: 1000})
+	if err != nil || got != want {
+		t.Fatalf("other rows than the ones of one Write (%v)", err)
+	}
+}
+
 // TestWriteBuffer checks WriteOptions.Buffer: under the size of a chunk, a column never has
 // more than one chunk that waits, and a larger one lets several wait. The rows are the same.
 func TestWriteBuffer(t *testing.T) {
