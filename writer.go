@@ -93,7 +93,7 @@ var (
 // the caller splits them: at multiples of 8,192 rows, about 1 MiB of data a chunk. Each
 // column carries the statistics a reader uses to skip a zone, and a column of few distinct
 // values is written as a dictionary. Write copies the rows into a buffer of a few MiB a
-// column, so they reach the io.Writer when a chunk is full, and at Close.
+// column, so they reach the io.Writer when a few chunks are full, and at Close.
 //
 // Write and Close are not safe for concurrent use.
 type Writer struct {
@@ -343,7 +343,9 @@ func (w *Writer) writeRows(cols []Data) error {
 	}
 	clear(w.work) // the Data of the caller is not kept
 	clear(w.valids)
-	w.drain()
+	if len(w.queue) >= writeQueue {
+		w.drain()
+	}
 	w.rows += uint64(n)
 	return w.err
 }
