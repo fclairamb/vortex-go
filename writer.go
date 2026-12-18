@@ -107,6 +107,8 @@ type Writer struct {
 	force     string               // the encoding a test forces, see wforce.go
 	comp      *compress.Compressor // the compressor of the arrays written now, see wcompress.go
 	pre       *encode.Node         // the array of the chunk being written, compressed before
+	uuidNode  *encode.Node         // the array of the bytes of a chunk of uuids, compressed before
+	uuids     []byte               // those bytes
 	queue     []*waiting           // the chunks that wait to be compressed
 	work      []colWork            // the columns of the Write being added, with their Data
 	valids    []validWork          // the validities of its structs
@@ -137,6 +139,7 @@ type Writer struct {
 	started   bool
 	done      bool
 	hasPre    bool // pre is the array of the chunk, nil for the plain one
+	hasUUIDs  bool // uuids and uuidNode are the ones of the chunk, compressed before
 	// What the edition of the file has not: see WriteOptions.Edition.
 	legacyZones bool // zone maps are vortex.stats layouts, not vortex.zoned
 	legacyFile  bool // the file statistics have no aggregates

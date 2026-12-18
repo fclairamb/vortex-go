@@ -388,14 +388,35 @@ func (w *Writer) encodeEntries(t Type, elems Data) flatbuf.Off {
 
 // encodeUUID writes the storage of a uuid column: a fixed-size list of 16 bytes.
 func (w *Writer) encodeUUID(d Data, n int) flatbuf.Off {
-	bytes := w.alloc(16 * n)
-	for i, v := range d.bins {
-		if !isNull(d.nulls, i) {
-			copy(bytes[16*i:], v)
-		}
-	}
 	base := len(w.stack)
-	w.push(w.encodeOffsets(compress.U8, bytes)) // the bytes are numbers: runs and constants pay
+	if w.hasUUIDs {
+		// A chunk that waited: its bytes were compressed with the other chunks, on every core.
+		bytes, node := w.uuids, w.uuidNode
+		w.uuids, w.uuidNode, w.hasUUIDs = nil, nil, false
+		w.depth++
+		if node != nil {
+			w.push(w.emit(node))
+		} else {
+			w.push(w.leaf("vortex.primitive", bytes, 1))
+		}
+		w.depth--
+	} else {
+		bytes := uuidBytes(w.alloc(16*n), d)
+		w.push(w.encodeOffsets(compress.U8, bytes)) // the bytes are numbers: runs and constants pay
+	}
 	w.validity(d, n)
 	return w.node(idFixedSizeList, nil, len(w.bufs), 0, base)
+}
+
+// uuidBytes writes the rows of a uuid column to dst, 16 bytes each, zeros for a null, and
+// returns it.
+func uuidBytes(dst []byte, d Data) []byte {
+	for i, v := range d.bins {
+		if isNull(d.nulls, i) {
+			clear(dst[16*i : 16*i+16])
+		} else {
+			copy(dst[16*i:], v)
+		}
+	}
+	return dst
 }

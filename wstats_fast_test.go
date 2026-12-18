@@ -3,9 +3,12 @@ package vortex
 import (
 	"bytes"
 	"math"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
+
+	"github.com/fclairamb/vortex-go/internal/compress"
 )
 
 // TestScanFast checks the statistics found on the numbers where they are against the general
@@ -170,6 +173,62 @@ func TestChunksWaitForTheNextWrite(t *testing.T) {
 	want, err := digest(openBytes(t, writeWith(t, Default, s, cols, rows)), &scanOptions{batchRows: 1000})
 	if err != nil || got != want {
 		t.Fatalf("other rows than the ones of one Write (%v)", err)
+	}
+}
+
+// TestUUIDsAreCompressedWhileTheyWait: the bytes of a chunk of uuids are compressed with the
+// chunks that wait, on every core, not when the chunk is written, one column after the other.
+// A null is 16 zeros whatever the buffer held, and random uuids stay as they are.
+func TestUUIDsAreCompressedWhileTheyWait(t *testing.T) {
+	const rows = 4096
+	rng := newRand(7)
+	runs, random, nulls := make([][]byte, rows), make([][]byte, rows), make([]bool, rows)
+	for i := range runs {
+		runs[i] = bytes.Repeat([]byte{byte(i / 1024)}, 16)
+		random[i] = make([]byte, 16)
+		for j := range random[i] {
+			random[i][j] = byte(rng.Uint32())
+		}
+		nulls[i] = i%100 == 3
+	}
+	ty := UUIDType().AsNullable()
+	q := &waiting{c: newColumn(ty, false), buf: newBody(ty), comp: compress.New(compress.Default),
+		uuids: bytes.Repeat([]byte{0xff}, 16*rows)}
+	for _, tc := range []struct {
+		name  string
+		vals  [][]byte
+		plain bool
+	}{{"runs", runs, false}, {"random", random, true}} {
+		resetBody(q.buf)
+		d := OfBytes(tc.vals).Nulls(nulls)
+		appendRows(q.buf, d.body, ty, 0, rows, &q.arena)
+		compressWaiting(q)
+		if (q.node == nil) != tc.plain {
+			t.Errorf("%s: the bytes are plain: %v", tc.name, q.node == nil)
+		}
+		for i, v := range tc.vals {
+			want := v
+			if nulls[i] {
+				want = make([]byte, 16)
+			}
+			if got := q.uuids[16*i : 16*i+16]; !bytes.Equal(got, want) {
+				t.Fatalf("%s: row %d is %x, want %x", tc.name, i, got, want)
+			}
+		}
+	}
+	// and the file is the one of a writer that compresses each chunk as it writes it: None for
+	// the queue, the same rows read back
+	s := NewSchema(Field{"u", ty})
+	for _, vals := range [][][]byte{runs, random} {
+		d := OfBytes(vals).Nulls(nulls)
+		want, err := readBack(openBytes(t, writeWith(t, None, s, []Data{d}, rows)), ty)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got, err := readBack(openBytes(t, writeWith(t, Default, s, []Data{d}, rows)), ty)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Fatalf("other rows than the ones written plain (%v)", err)
+		}
 	}
 }
 
