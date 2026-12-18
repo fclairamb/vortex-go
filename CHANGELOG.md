@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.5](https://github.com/fclairamb/vortex-go/compare/v0.4.4...v0.4.5) (2026-12-18)
+
+
+### Performance Improvements
+
+* the bytes of a chunk of uuids are compressed while it waits ([#130](https://github.com/fclairamb/vortex-go/issues/130)) ([72f7f76](https://github.com/fclairamb/vortex-go/commit/72f7f76073567b2e2cd09815e10e9409eaccdab0))
+
 ## [0.4.4](https://github.com/fclairamb/vortex-go/compare/v0.4.3...v0.4.4) (2026-12-18)
 
 
