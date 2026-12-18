@@ -13,15 +13,16 @@ import (
 
 // The writer hands each chunk of a column to the compressor of the column (internal/compress),
 // unless the Compression is None or a test forces an encoding. A full chunk waits in a queue,
-// with its own buffer and its own compressor: at the end of a Write, at Close, or when the
-// queue is full, the waiting chunks are compressed in parallel, up to GOMAXPROCS at once, then
-// written one after the other in the order they were filled, so that the file does not depend
-// on the scheduling, nor on the number of cores: the length of the queue only depends on the
-// schema, or on WriteOptions.Buffer, which trades the memory of the chunks that wait for the
-// cores that work at once. Several chunks of one column can wait: a column of long strings fills its chunks
-// faster than the others, and costs more to compress. The chunks of the dictionary layout (its
-// codes and its values) are compressed as they are written, but for the last run of a column,
-// which Close compresses on every core with the other columns (finishColumns).
+// with its own buffer and its own compressor: at the end of a Write that leaves a few of them
+// (writeQueue), at Close, or when the queue is full, the waiting chunks are compressed in
+// parallel, up to GOMAXPROCS at once, then written one after the other in the order they were
+// filled, so that the file does not depend on the scheduling, nor on the number of cores: the
+// length of the queue only depends on the schema, or on WriteOptions.Buffer, which trades the
+// memory of the chunks that wait for the cores that work at once. Several chunks of one column
+// can wait: a column of long strings fills its chunks faster than the others, and costs more
+// to compress. The chunks of the dictionary layout (its codes and its values) are compressed as
+// they are written, but for the last run of a column, which Close compresses on every core
+// with the other columns (finishColumns).
 
 // compressing says whether the chunks are compressed.
 func (w *Writer) compressing() bool { return w.opt.Compression != None && w.force == "" }
@@ -206,6 +207,14 @@ func (w *Writer) full() bool {
 
 // minQueue is the least chunks the queue holds. A variable so that the tests can lower it.
 var minQueue = 16
+
+// writeQueue is the chunks that wait from which the end of a Write compresses them. Fewer wait
+// for the ones of the next Write, or of Close: a chunk compressed alone at the end of each
+// Write leaves the other cores idle, and that is every chunk of a RowWriter, which writes
+// 8,192 rows at a time, and the first chunk of a column of a file written in one Write, whose
+// other chunks are the ones of Close. The cost is the memory of the chunks that wait, three at
+// most that did not before. It is not the number of cores: the file must not depend on it.
+const writeQueue = 4
 
 // queueChunk makes the rows of the buffer of the column a chunk that waits to be compressed.
 func (w *Writer) queueChunk(c *column) {
