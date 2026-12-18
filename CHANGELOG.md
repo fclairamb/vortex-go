@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.4](https://github.com/fclairamb/vortex-go/compare/v0.4.3...v0.4.4) (2026-12-18)
+
+
+### Performance Improvements
+
+* full chunks wait for the next Write, so that several are compressed at once ([#127](https://github.com/fclairamb/vortex-go/issues/127)) ([023e98f](https://github.com/fclairamb/vortex-go/commit/023e98f10c74a658aef4bc157c5d9bb10339532f))
+
 ## [0.4.3](https://github.com/fclairamb/vortex-go/compare/v0.4.2...v0.4.3) (2026-12-18)
 
 
