@@ -5,7 +5,7 @@
 
 ### Performance Improvements
 
-* full chunks wait for the next Write, so that several are compressed at once ([#127](https://github.com/fclairamb/vortex-go/issues/127)) ([023e98f](https://github.com/fclairamb/vortex-go/commit/023e98f10c74a658aef4bc157c5d9bb10339532f))
+* **writer:** writes are up to 31% faster on several cores (tpch_lineitem -31% default, -29% compact; `WriteRows` -14%): full chunks now wait for the next `Write` and are compressed four at a time instead of one by one, for up to 3 more chunks held in memory between two writes (peak heap 35 → 43 MB); rows reach the `io.Writer` when a few chunks are full rather than at each one, and the files read back the same ([#127](https://github.com/fclairamb/vortex-go/issues/127)) ([023e98f](https://github.com/fclairamb/vortex-go/commit/023e98f10c74a658aef4bc157c5d9bb10339532f))
 
 ## [0.4.3](https://github.com/fclairamb/vortex-go/compare/v0.4.2...v0.4.3) (2026-12-18)
 
