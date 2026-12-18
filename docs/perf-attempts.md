@@ -708,6 +708,42 @@ which `writeQueue = 4` does not: to measure there before raising it.
 *Lesson: when a case does not gain from the cores, time the steps of one run before reading a
 profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
 
+## The uuids of a file, compressed a column after the other (2026-12-18)
+
+`dbbat_narrow/write_default` was the second worst ratio of the CI table of `bf77eeb` at 4
+threads (2.09, 66 ms against 91 at 1 thread). A `time.Now` around the steps of `drain`, for one
+write at 4 threads (removed after), in a container that also ran the race detector:
+
+```
+  compress uuid         rows=65536 0.8ms      <- three of them: only their statistics
+  compress utf8         rows=24576 12 to 28ms <- four of them
+ compressed in 28.4ms                         <- every core
+drain 7 chunks 61.4ms                         <- then 33 ms to write them, one core
+```
+
+The 33 ms were not writes. The storage of a uuid is a fixed-size list of bytes, which is not
+an array of the compressor, so `compressData` made nothing of the chunk, and `encodeUUID`
+compressed its bytes when the chunk was written: after the parallel step, a column after the
+other. The profile at 1 thread had those bytes at 34% of the write (`classifyWords[uint8]`,
+`ByteCounts`, `BitPack[uint8]`): a third of the work of the file was outside the queue.
+
+**Pushed: `compressWaiting` makes the bytes of a chunk of uuids and compresses them**, with
+the compressor of the chunk as before, and `encodeUUID` writes the array it is handed. The
+files are byte-identical. Interleaved with `main`, 8 runs, 4 threads:
+`dbbat_narrow/write_default` 62.6 → 38.4 ms (**−39%**, p=0.000), `write_compact` 51.5 →
+35.5 ms (−31%, p=0.000), `dbbat_wide/write_default` 136.8 → 118.7 ms (−13%, p=0.000),
+`write_compact` −11% (p=0.000); nothing moves at 1 thread. The bytes of a chunk that waits
+are in a buffer of its own (1 MiB for 65,536 rows), not in the blocks of the writer: +2 MiB
+of `B/op` for these files of three uuid columns.
+
+Still compressed as they are written, on one core: the children of a list, of a map and of a
+fixed-size list (a uuid inside one too), the offsets of a list, and the chunks of a
+dictionary layout but for its last run. No case of `bench/cases.json` has a nested column:
+add the case before the path.
+
+*Lesson: "compressed in" and "drain" were 33 ms apart. When the parallel step of a pipeline
+is fast, time the step after it.*
+
 ## Open decisions, waiting on the owner
 
 1. **What `None` promises.** Keeping dictionaries and zone statistics (small files) or dropping

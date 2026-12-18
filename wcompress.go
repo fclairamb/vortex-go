@@ -2,6 +2,7 @@ package vortex
 
 import (
 	"runtime"
+	"slices"
 	"sync"
 	"sync/atomic"
 
@@ -188,8 +189,9 @@ type waiting struct {
 	comp  *compress.Compressor
 	node  *encode.Node // the compressed array, nil for the plain one
 	arena []byte
-	stats astat // the statistics of the rows, found with the compressed array
-	bare  bool  // the chunk has no statistics, see Writer.chunkStats
+	uuids []byte // the bytes of the rows of a uuid column, end to end: node is their array
+	stats astat  // the statistics of the rows, found with the compressed array
+	bare  bool   // the chunk has no statistics, see Writer.chunkStats
 }
 
 // queueLen is the chunks that wait at most, when WriteOptions.Buffer sets no size: enough for
@@ -264,9 +266,10 @@ func (w *Writer) drain() {
 		wg.Wait()
 	}
 	for _, c := range q {
-		w.pre, w.hasPre = c.node, true
-		if c.node == nil { // the children of a nested column are compressed as they are written
-			w.comp = c.comp
+		if c.c.t.kind == UUID {
+			w.uuids, w.uuidNode, w.hasUUIDs = c.uuids, c.node, true
+		} else if w.pre, w.hasPre = c.node, true; c.node == nil {
+			w.comp = c.comp // the children of a nested column are compressed as they are written
 		}
 		w.writeChunkWith(c.c, c.buf, &c.stats)
 		c.stats = astat{}
@@ -283,7 +286,14 @@ func (w *Writer) drain() {
 // compressWaiting compresses a chunk that waits. It only touches the chunk.
 func compressWaiting(q *waiting) {
 	q.comp.Reset()
-	q.node = compressData(q.comp, q.c.t, Data{q.buf})
+	if q.c.t.kind == UUID {
+		// The storage of a uuid is a list of bytes, which is not an array of the compressor: its
+		// bytes are, and they are most of the work of the chunk.
+		q.uuids = uuidBytes(slices.Grow(q.uuids[:0], 16*q.buf.n)[:16*q.buf.n], Data{q.buf})
+		q.node = q.comp.Numbers(compress.U8, q.uuids, nil)
+	} else {
+		q.node = compressData(q.comp, q.c.t, Data{q.buf})
+	}
 	if !q.bare {
 		q.stats = q.c.arrayStats(q.buf)
 	}
