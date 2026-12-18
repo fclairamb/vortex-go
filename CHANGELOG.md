@@ -5,7 +5,7 @@
 
 ### Performance Improvements
 
-* the bytes of a chunk of uuids are compressed while it waits ([#130](https://github.com/fclairamb/vortex-go/issues/130)) ([72f7f76](https://github.com/fclairamb/vortex-go/commit/72f7f76073567b2e2cd09815e10e9409eaccdab0))
+* **writer:** tables with uuid columns are written up to 40% faster on several cores (dbbat_narrow -40% default, -27% compact): the bytes of a chunk of uuids are now compressed in parallel with the other waiting chunks instead of one column after the other at write time, and the files are byte-identical ([#130](https://github.com/fclairamb/vortex-go/issues/130)) ([72f7f76](https://github.com/fclairamb/vortex-go/commit/72f7f76073567b2e2cd09815e10e9409eaccdab0))
 
 ## [0.4.4](https://github.com/fclairamb/vortex-go/compare/v0.4.3...v0.4.4) (2026-12-18)
 
