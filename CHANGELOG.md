@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.4.3](https://github.com/fclairamb/vortex-go/compare/v0.4.2...v0.4.3) (2026-12-18)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/klauspost/compress to v1.21.0 ([#122](https://github.com/fclairamb/vortex-go/issues/122)) ([1c26418](https://github.com/fclairamb/vortex-go/commit/1c264185e038ba50342178e1f39384265730629f))
+
+
+### Performance Improvements
+
+* find the longest OnPair token in 1.3 lookups instead of 3.7 ([#126](https://github.com/fclairamb/vortex-go/issues/126)) ([4a2777f](https://github.com/fclairamb/vortex-go/commit/4a2777f18a4a4d1650e335946f59ec261bd21aa0))
+
 ## [0.4.2](https://github.com/fclairamb/vortex-go/compare/v0.4.1...v0.4.2) (2026-12-10)
 
 
