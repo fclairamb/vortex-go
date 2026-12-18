@@ -18,6 +18,18 @@
     },
     {
       "customType": "regex",
+      "description": "The same release, named at the top of README.md: same depName, so it moves in the PR of .vortex-version. Both occurrences of the version are in one match, and Renovate replaces the version globally within a match.",
+      "managerFilePatterns": [
+        "/^README\\.md$/"
+      ],
+      "matchStrings": [
+        "\\[(?<currentValue>\\d+\\.\\d+\\.\\d+)\\]\\(https://github\\.com/vortex-data/vortex/releases/tag/\\d+\\.\\d+\\.\\d+\\)"
+      ],
+      "depNameTemplate": "vortex-data",
+      "datasourceTemplate": "pypi"
+    },
+    {
+      "customType": "regex",
       "description": "The vortex crates pinned by the Rust tools (bench-rust, variantjson, vectors): from crates.io, so a pin never gets ahead of the published crates (0.98.0, 2026-12-17: the PyPI wheel was out, the crates were not, and the bench harness could not build). upstream_test.go wants the pins not newer than .vortex-version.",
       "managerFilePatterns": [
         "/^tools/[^/]+/Cargo\\.toml$/"
@@ -102,7 +114,7 @@
       ],
       "commitMessageTopic": "the Vortex format",
       "prBodyNotes": [
-        "This PR only changes `.vortex-version`. CI stays red until the Go implementation follows upstream `{{{currentVersion}}}` to `{{{newVersion}}}`. The procedure is in [docs/upstream-update.md](../blob/main/docs/upstream-update.md)."
+        "This PR only changes `.vortex-version` and the release named in the README. CI stays red until the Go implementation follows upstream `{{{currentVersion}}}` to `{{{newVersion}}}`. The procedure is in [docs/upstream-update.md](../blob/main/docs/upstream-update.md)."
       ]
     },
     {

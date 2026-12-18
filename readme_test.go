@@ -154,3 +154,28 @@ func TestReadmeBadges(t *testing.T) {
 		t.Errorf("LICENSE: %v", err)
 	}
 }
+
+// vortexReleaseRe matches the upstream release named at the top of README.md, the string
+// that Renovate's regex manager of .github/renovate.json moves with .vortex-version.
+var vortexReleaseRe = regexp.MustCompile(`\[(\d+\.\d+\.\d+)\]\(https://github\.com/vortex-data/vortex/releases/tag/(\d+\.\d+\.\d+)\)`)
+
+// TestReadmeVortexVersion checks that README.md names the release of .vortex-version, once,
+// with a link to that tag.
+func TestReadmeVortexVersion(t *testing.T) {
+	pin, err := os.ReadFile(".vortex-version")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := strings.TrimSpace(string(pin))
+	found := vortexReleaseRe.FindAllStringSubmatch(string(readme), -1)
+	if len(found) != 1 {
+		t.Fatalf("README.md names the upstream release %d times, want 1", len(found))
+	}
+	if found[0][1] != want || found[0][2] != want {
+		t.Fatalf("README.md names upstream release %s (link to %s), .vortex-version is %s", found[0][1], found[0][2], want)
+	}
+}

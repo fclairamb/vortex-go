@@ -4,7 +4,9 @@
 the fixtures, the oracle and the edition table (see [testing.md](testing.md)).
 
 Renovate watches the `vortex-data` package on PyPI. On each release it opens a PR that
-only changes `.vortex-version`, with upstream's release notes. It is never merged
+only changes `.vortex-version` and the release named at the top of the README (the same
+package, so the same PR; `TestReadmeVortexVersion` wants the two equal), with upstream's
+release notes. It is never merged
 automatically. CI is red on that PR until the refresh is in and the Go code follows.
 
 The `vortex` crates of `tools/*/Cargo.toml` (bench-rust, variantjson, vectors) are pinned
