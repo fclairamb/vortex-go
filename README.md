@@ -10,6 +10,8 @@
 A pure Go reader and writer for the [Vortex](https://vortex.dev) columnar file format: no cgo, one
 dependency (`klauspost/compress`, for zstd), and scans that keep up with the Rust reference.
 
+Follows [vortex-data/vortex](https://github.com/vortex-data/vortex) release [0.98.0](https://github.com/vortex-data/vortex/releases/tag/0.98.0).
+
 The site, with how to use it and how it compares with the Rust implementation: <https://fclairamb.github.io/vortex-go/>.
 
 ## Install
@@ -296,7 +298,8 @@ make check
 ## Following upstream
 
 `.vortex-version` pins the upstream release we follow. Renovate opens a PR on each new
-release. See [docs/upstream-update.md](docs/upstream-update.md).
+release, which also moves the release named at the top of this README (a test keeps the two
+equal). See [docs/upstream-update.md](docs/upstream-update.md).
 
 ## Other Go implementations
 
