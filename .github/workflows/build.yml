@@ -28,7 +28,7 @@ jobs:
 
       - name: Run golangci-lint
         if: matrix.lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
 
       # The README example and matrix, and api.txt, are generated: a stale one fails here.
       # api.txt is made with Go 1.27 only (go doc output is not promised stable).
@@ -68,7 +68,7 @@ jobs:
 
       - name: Lint cmd/govtx
         if: matrix.lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           working-directory: cmd/govtx
 
@@ -82,7 +82,7 @@ jobs:
 
       - name: Lint arrow
         if: matrix.lint
-        uses: golangci/golangci-lint-action@v9
+        uses: golangci/golangci-lint-action@v10.0.0
         with:
           working-directory: arrow
 
