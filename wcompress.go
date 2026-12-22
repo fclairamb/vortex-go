@@ -191,7 +191,7 @@ type waiting struct {
 	arena []byte
 	uuids []byte // the bytes of the rows of a uuid column, end to end: node is their array
 	stats astat  // the statistics of the rows, found with the compressed array
-	cost  int    // about what compressing it costs: the bytes of its rows
+	cost  int    // about what compressing it costs: the bytes of its rows, at most chunkBytes
 	bare  bool   // the chunk has no statistics, see Writer.chunkStats
 }
 
@@ -235,7 +235,7 @@ func (w *Writer) queueChunk(c *column) {
 	c.buf, q.buf = q.buf, c.buf
 	c.arena, q.arena = q.arena, c.arena
 	q.bare = !w.chunkStats()
-	q.cost = c.size
+	q.cost = min(c.size, chunkBytes) // past a full chunk, the type of the rows says more than their size
 	c.waiting++
 	w.queue = append(w.queue, q)
 	if w.queued += c.size; w.full() {
@@ -244,7 +244,8 @@ func (w *Writer) queueChunk(c *column) {
 }
 
 // costliestFirst sorts the chunks of a drain in the order they are compressed: a large one that
-// started last would run alone at the end, the other cores with nothing left to take.
+// started last would run alone at the end, the other cores with nothing left to take. The full
+// chunks stay in the order of the columns.
 func costliestFirst(q []*waiting) []*waiting {
 	slices.SortStableFunc(q, func(a, b *waiting) int { return b.cost - a.cost })
 	return q

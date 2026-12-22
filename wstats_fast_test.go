@@ -156,6 +156,8 @@ func TestChunksWaitForTheNextWrite(t *testing.T) {
 		}
 		if n := len(w.queue); n >= writeQueue {
 			t.Fatalf("%d chunks wait at the end of a Write", n)
+		} else if n > 0 && w.queue[n-1].cost != chunkBytes {
+			t.Fatalf("a full chunk costs %d, want %d whatever the bytes of its rows", w.queue[n-1].cost, chunkBytes)
 		} else if n < before {
 			drains++
 		}
