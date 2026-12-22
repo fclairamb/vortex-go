@@ -202,18 +202,30 @@ func onPairBulk[C uint8 | uint16](d *onPairDict, dst []byte, codes []C) int {
 		if batch == 0 {
 			return -1
 		}
-		for _, code := range codes[:batch] {
-			c := int(code)
-			if c >= len(tab) {
-				return -1
-			}
-			e := tab[c]
-			s := src[e>>onPairLenBits:][:onPairMaxToken]
-			unsafex.Store64(dst, o, binary.LittleEndian.Uint64(s))
-			unsafex.Store64(dst, o+8, binary.LittleEndian.Uint64(s[8:]))
-			o += int(e & (1<<onPairLenBits - 1))
+		if o = onPairBatch(tab, src, dst, codes[:batch], o); o < 0 {
+			return -1
 		}
 		codes = codes[batch:]
+	}
+	return o
+}
+
+// onPairBatch writes the tokens of codes at dst[o:] and returns the end of the last one, or -1
+// when a code is not a token. dst has room for 16 bytes a code, and src has 16 bytes at the
+// start of every token of tab: nothing else is checked here.
+//
+// It is a function of its own for its registers: in the loop of onPairBulk, amd64 had none left
+// and each token went through the stack.
+func onPairBatch[C uint8 | uint16](tab []uint32, src, dst []byte, codes []C, o int) int {
+	for _, code := range codes {
+		if int(code) >= len(tab) {
+			return -1
+		}
+		e := tab[code]
+		at := int(e >> onPairLenBits)
+		unsafex.Store64(dst, o, unsafex.Load64(src, at))
+		unsafex.Store64(dst, o+8, unsafex.Load64(src, at+8))
+		o += int(e & (1<<onPairLenBits - 1))
 	}
 	return o
 }
