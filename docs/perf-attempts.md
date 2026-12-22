@@ -745,6 +745,29 @@ The whole queue gives 3% more at most on 4 cores, inside the noise, and breaks t
 the test: not kept. On a machine of 16 cores it would use more of them for a `RowWriter`,
 which `writeQueue = 4` does not: to measure there before raising it.
 
+**Pushed on 2026-12-22: a drain starts with its largest chunk** (`costliestFirst`, by the bytes
+of the rows, `chunkBytes` at most). It took the chunks in the order of the columns, and
+`l_comment`, by far the longest to compress, is the last column of TPC-H: it started when the
+others were done and ran alone. The chunks are still written in the order they came, so the
+files are byte-identical.
+
+The first version had no `chunkBytes` at most, and CI said (4 threads, EPYC 9V74):
+`tpch_lineitem/write_default` −8.7%, `write_compact` −11.8%, but `dbbat_narrow/write_default`
+**+8.3%** (p=0.002 on the three). Its full chunks are 1.38 MB of text, which take 8 ms, and
+1.05 MB of uuids, which take 13: the text went first and two uuids ran at the end. The
+bytes tell a full chunk from a small one, not two full ones of different types. The time of
+each chunk, measured on one thread, and the end of the last of 4 workers that take them in an
+order, in ms:
+
+| order | `tpch` default | `tpch` compact | `dbbat_narrow` default | `dbbat_wide` default | `gen16` default |
+|---|---:|---:|---:|---:|---:|
+| of the columns (`main`) | 16.0 | 37.4 | 22.2 | 60.9 | 264 |
+| the most bytes first | 14.1 | 29.3 | **26.5** | 61.1 | 248 |
+| the same, `chunkBytes` at most (pushed) | 14.1 | 29.3 | 22.2 | 62.0 | 266 |
+| the slowest first (needs the future) | 14.1 | 29.3 | 20.6 | 58.7 | 236 |
+
+What is left between the last two lines needs a cost by type, measured: not tried.
+
 *Lesson: when a case does not gain from the cores, time the steps of one run before reading a
 profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
 
