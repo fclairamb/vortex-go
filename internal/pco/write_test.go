@@ -1,6 +1,7 @@
 package pco
 
 import (
+	"fmt"
 	"math"
 	"math/rand/v2"
 	"slices"
@@ -286,6 +287,39 @@ func TestBinIndex(t *testing.T) {
 					t.Fatalf("%s, %d bins: bin of %d is %d, want %d", name, bins, v, got, want)
 				}
 			}
+		}
+	}
+}
+
+// TestBinsFor pins the bins the histogram starts from to the ones of the crate at its default
+// level, 8.
+func TestBinsFor(t *testing.T) {
+	for _, tc := range []struct{ numbers, bins int }{
+		{1, 16}, {31, 16}, {32, 16}, {64, 32}, {255, 32}, {256, 64}, {1023, 64}, {1024, 128}, {4095, 128}, {4096, 256}, {ChunkN, 256},
+	} {
+		if got := binsFor(tc.numbers); got != tc.bins {
+			t.Errorf("%d numbers: %d bins, want %d", tc.numbers, got, tc.bins)
+		}
+	}
+}
+
+// BenchmarkCompress is the write of a sample of a column (1,024 numbers, which is most of what a
+// compact file codes: every candidate of every column is tried on one) and of a chunk of 65,536.
+func BenchmarkCompress(b *testing.B) {
+	rng := rand.New(rand.NewPCG(11, 12))
+	for _, n := range []int{1024, 65536} {
+		for _, tc := range []struct {
+			typ  Type
+			kind string
+		}{{I64, "sorted"}, {I32, "random"}, {F64, "decimals"}} {
+			b.Run(fmt.Sprintf("%d/%s", n, tc.kind), func(b *testing.B) {
+				c := new(Coder)
+				vals := gen(tc.kind, tc.typ, n, rng)
+				b.ReportAllocs()
+				for b.Loop() {
+					c.Compress(tc.typ, vals, 8192)
+				}
+			})
 		}
 	}
 }
