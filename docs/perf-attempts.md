@@ -705,6 +705,15 @@ The whole queue gives 3% more at most on 4 cores, inside the noise, and breaks t
 the test: not kept. On a machine of 16 cores it would use more of them for a `RowWriter`,
 which `writeQueue = 4` does not: to measure there before raising it.
 
+**Pushed on 2026-12-22: a drain starts with its largest chunk** (`costliestFirst`, by the bytes
+of the rows). It took the chunks in the order of the columns, and `l_comment`, by far the
+longest to compress, is the last column of TPC-H: it started when the others were done and ran
+alone. The chunks are still written in the order they came, so the files are byte-identical. In
+a cloud container, 4 threads, 10 pairs interleaved with `main`, medians:
+`tpch_lineitem/write_default` −9.9%, `write_compact` −12.5% (9 pairs of 10 each),
+`dbbat_wide/write_default` −2.2% (8 of 10), `dbbat_wide/write_compact` without direction;
+nothing changes at 1 thread, which keeps the order of the columns.
+
 *Lesson: when a case does not gain from the cores, time the steps of one run before reading a
 profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
 

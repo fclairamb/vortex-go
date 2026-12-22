@@ -110,6 +110,7 @@ type Writer struct {
 	uuidNode  *encode.Node         // the array of the bytes of a chunk of uuids, compressed before
 	uuids     []byte               // those bytes
 	queue     []*waiting           // the chunks that wait to be compressed
+	order     []*waiting           // the chunks of a drain, the costliest first
 	work      []colWork            // the columns of the Write being added, with their Data
 	valids    []validWork          // the validities of its structs
 	errs      []error              // the errors of its columns

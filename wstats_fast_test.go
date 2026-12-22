@@ -5,6 +5,7 @@ import (
 	"math"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -173,6 +174,19 @@ func TestChunksWaitForTheNextWrite(t *testing.T) {
 	want, err := digest(openBytes(t, writeWith(t, Default, s, cols, rows)), &scanOptions{batchRows: 1000})
 	if err != nil || got != want {
 		t.Fatalf("other rows than the ones of one Write (%v)", err)
+	}
+}
+
+// TestCostliestChunkFirst: the chunks of a drain are compressed from the largest to the smallest,
+// the first of two equal ones first. TestQueueOfChunks checks that the file does not depend on it.
+func TestCostliestChunkFirst(t *testing.T) {
+	var q []*waiting
+	for _, cost := range []int{3, 9, 1, 9, 4} {
+		q = append(q, &waiting{cost: cost})
+	}
+	want := []*waiting{q[1], q[3], q[4], q[0], q[2]}
+	if got := costliestFirst(slices.Clone(q)); !slices.Equal(got, want) {
+		t.Fatal("the chunks are not sorted by their cost")
 	}
 }
 
