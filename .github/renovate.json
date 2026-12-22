@@ -100,7 +100,7 @@
       "groupName": "github-actions"
     },
     {
-      "description": "A new Vortex release is work to do, not a version to merge. It is never grouped and never automerged. Its label hands it to the agent.",
+      "description": "A new Vortex release is work to do, not only a version to merge. It is never grouped. The autopilot label hands it to the agent, the automerge label merges it once CI is green. Renovate itself does not merge it (automerge: false).",
       "matchDatasources": [
         "pypi"
       ],
@@ -110,6 +110,7 @@
       "sourceUrl": "https://github.com/vortex-data/vortex",
       "automerge": false,
       "labels": [
+        "automerge",
         "autopilot"
       ],
       "commitMessageTopic": "the Vortex format",
