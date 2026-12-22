@@ -2,6 +2,7 @@ package unsafex
 
 import (
 	"bytes"
+	"encoding/binary"
 	"go/parser"
 	"go/token"
 	"io/fs"
@@ -149,6 +150,18 @@ func TestPutKeepsPointersAlive(t *testing.T) {
 		t.Fatalf("%+v %+v", rows[0], rows[1])
 	}
 	Put(reflect.ValueOf([]putRow(nil)), 0, []int64{1})
+}
+
+func TestLoad64(t *testing.T) {
+	b := make([]byte, 24)
+	for i := range b {
+		b[i] = byte(i*37 + 1)
+	}
+	for off := range len(b) - 7 {
+		if got, want := Load64(b, off), binary.NativeEndian.Uint64(b[off:]); got != want {
+			t.Fatalf("at %d: %x, want %x", off, got, want)
+		}
+	}
 }
 
 func TestBytes(t *testing.T) {
