@@ -298,6 +298,27 @@ tables the first candidate is the token for 79% of the positions of that file, a
 tables by the first 2, 3, 4, 6, 8 and 12 bytes for 92% (simulated with maps, not written):
 three more loads a token for about 10% of the parse, 2% of the write.
 
+### 14. Four small ideas around the writes and the scans (2026-12-22)
+
+In a cloud container so noisy that the same binary swung by 20 to 50%: what is compared is the
+share of the changed function in the CPU profile, against the rest of the same profile, three
+profiles of each binary taken in turn.
+
+- **The first 8 bytes of a string as a number**, to find the smallest and the largest string of
+  a zone (`scanBytes`) with no call to `bytes.Compare` for most rows. `scanBytes` is 10 to 14%
+  of `tpch_lineitem/write_none`: 10.4 → 10.1% of the rest there, 6.2 → 6.6% on
+  `dbbat_narrow/write_default`. The cost is to load the first bytes of each string, which the
+  comparison did too.
+- **To stop the search of the delta order of Pco at the first order that does not pay**, as the
+  crate does ("it's almost always convex"): 59 → 58% of the rest on `tpch_lineitem/write_compact`,
+  and `TestWriteModes` fails, a column of prices that climb losing its delta: an order has to be
+  1% smaller to win here, which the crate does not ask.
+- **To leave the search of the bins of Pco early**, going from the shortest last bin to the
+  longest until its offset bits alone cost more than the best cut: it skips 2 to 6% of the steps
+  on the three compact files. The bins of a real column cost about the same per number.
+- **`GOAMD64=v3`** (lead 8 below): the scans of `gen16` and of `tpch_lineitem` have no direction
+  against the same code built for v1. Nothing to tell the users.
+
 ## Candidates of 2026-11-26, measured, waiting for a PR
 
 > **Read with the second session in mind.** The scan numbers of this section (candidate C,
@@ -565,7 +586,7 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    row when the rows follow each other, which is every decode but `take`. It touches
    `Column.Bytes` and every string decoder: large, and to be measured first on a prototype
    of one decoder.
-8. **`GOAMD64=v3` on the bench runner**, as an information: it lets the compiler use BMI2
+8. **Measured on 2026-12-22, nothing: attempt 14.** `GOAMD64=v3` on the bench runner, as an information: it lets the compiler use BMI2
    and the three-operand forms in the bit-unpacking and the shifts. It is the user's build
    flag, not ours, but if it gives 5 % on the scans it belongs in the README next to
    `OpenMapped`.
@@ -615,6 +636,24 @@ end, interleaved with `main`, 8 runs, 1 thread: `dbbat_wide/write_default` 350 �
 JSON of `dbbat_wide` (13/12/12 bits to 15/16/14): 61 → 52 ms from the smallest to the largest,
 14/14/12 is in between (52 KB, cleared at each training). What did not pay around it is
 [attempt 13](#13-around-the-onpair-matcher-rows-side-by-side-no-branch-the-last-bytes-2026-12-17).
+
+## The histogram of Pco (2026-12-22)
+
+On the CI table of `7ec3e53`, `tpch_lineitem/write_compact` was still the worst ratio, 1.93 at 4
+threads and 1.64 at 1. `(*Coder).train` was 17% of its profile (20% of `clickbench_hits`),
+nearly all in the search of the bins, which is quadratic in the bins of the histogram: 256,
+whatever the numbers. Counted, most of its runs were not for a chunk but for **a sample of about
+1,000 rows**, one for each delta order of each candidate of each column: 4 numbers a bin.
+
+**Pushed: the histogram starts from as many bins as the crate's** (`choose_unoptimized_bins_log`),
+128 for 1,024 numbers, 256 from 4,096, and the tANS table is built for the chunk only, not for
+the plans that are compared. `BenchmarkCompress` (internal/pco, 6 runs, interleaved): a sample of
+1,024 numbers takes 47 to 58% less time (p=0.002), a chunk of 65,536 does not move. End to end, 1
+thread, 10 interleaved pairs, medians: `tpch_lineitem/write_compact` −11%, `clickbench_hits` −11%.
+The files: `clickbench_hits` 56 bytes smaller, the four others byte-identical.
+
+*Lesson: attempt 6 said that the win was in how many times these kernels run. It was also in the
+size they run at: print the sizes before the profile of a quadratic loop.*
 
 ## Where the time actually goes (profiles, 2026-11-24/25/26, M2 Pro)
 

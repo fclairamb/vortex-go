@@ -144,6 +144,7 @@ type Coder struct {
 	from []int32
 	cuts []int32
 	vars [2]varEnc
+	bins int // the bins of the histograms, see binsFor
 	t    Type
 }
 
@@ -202,6 +203,7 @@ func (c *Coder) chunk(vals []uint64, pageN int) {
 		}
 		c.segs = append(c.segs, seg{start, size})
 	}
+	c.bins = binsFor(n) // the plans of the chunk are compared with as many
 	pl := c.choose(vals, n/pages)
 	c.split(pl, vals, c.segs)
 	nb := t.Bits()
@@ -270,11 +272,11 @@ func (c *Coder) cost(p plan, vals []uint64, segs []seg) float64 {
 	c.split(p, vals, segs)
 	c.sorted = append(c.sorted[:0], c.prim...)
 	c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-	total := c.train(&c.vars[0].table, c.sorted, nb)
+	total := c.cut(c.sorted, nb)
 	if p.mult {
 		c.sorted = append(c.sorted[:0], c.sec...)
 		c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-		total += c.train(&c.vars[1].table, c.sorted, nb)
+		total += c.cut(c.sorted, nb)
 	}
 	return total
 }
@@ -426,8 +428,8 @@ func (c *Coder) unoptimized(s []uint64) {
 	m := len(s)
 	c.upos = append(c.upos[:0], 0)
 	last := 0
-	for k := 1; k < maxBins; k++ {
-		p := k * m / maxBins
+	for k := 1; k < c.bins; k++ {
+		p := k * m / c.bins
 		if p <= last || p >= m {
 			continue
 		}
@@ -448,16 +450,31 @@ func (c *Coder) unoptimized(s []uint64) {
 	c.upos = append(c.upos, m)
 }
 
-// train makes the bins and the tANS table of the sorted latents s, and returns the bits they
-// are estimated to take.
-func (c *Coder) train(tb *table, s []uint64, nb int) float64 {
-	m := len(s)
-	nLog := 0
-	if m > 1 {
-		nLog = bits.Len(uint(m - 1))
+// binsFor is the bins that the histograms of a chunk of n numbers start from, as many as the
+// crate takes (choose_unoptimized_bins_log): maxBins from 4096 numbers, fewer under. The search of
+// the cut is quadratic in them, and most of the chunks are the ones of a sample of about a
+// thousand rows, where 256 bins would have 4 latents each.
+func binsFor(n int) int {
+	fast := max(bits.Len(uint(n))-5, 0) // 16 latents a bin or more
+	if fast >= level {
+		return maxBins
 	}
-	est := min(maxANSEst, nLog)
-	meta := float64(est + nb + bits.Len(uint(nb)))
+	return 1 << (fast + (level-fast)/2)
+}
+
+// ansEst is the base 2 logarithm of the tANS size the bins of m latents are optimized for.
+func ansEst(m int) int {
+	if m <= 1 {
+		return 0
+	}
+	return min(maxANSEst, bits.Len(uint(m-1)))
+}
+
+// cut looks for the bins of the sorted latents s that take the fewest bits, and returns those
+// bits, an estimate. The bins are in from, by their bounds in upos.
+func (c *Coder) cut(s []uint64, nb int) float64 {
+	m := len(s)
+	meta := float64(ansEst(m) + nb + bits.Len(uint(nb)))
 	c.unoptimized(s)
 	// the cut of those that takes the fewest bits
 	nu := len(c.upos) - 1
@@ -480,6 +497,13 @@ func (c *Coder) train(tb *table, s []uint64, nb int) float64 {
 		}
 		c.dp[i], c.from[i] = best, int32(from)
 	}
+	return c.dp[nu]
+}
+
+// train makes the bins and the tANS table of the sorted latents s.
+func (c *Coder) train(tb *table, s []uint64, nb int) {
+	c.cut(s, nb)
+	nu := len(c.upos) - 1
 	c.cuts = c.cuts[:0]
 	for i := nu; i > 0; i = int(c.from[i]) {
 		c.cuts = append(c.cuts, int32(i))
@@ -496,9 +520,8 @@ func (c *Coder) train(tb *table, s []uint64, nb int) float64 {
 		tb.counts[b] = hi - lo
 		prev = int(cut)
 	}
-	tb.quantize(m, est)
+	tb.quantize(len(s), ansEst(len(s)))
 	tb.build()
-	return c.dp[nu]
 }
 
 // quantize turns the counts of the bins into the weights of a tANS table of 2^est states, more
