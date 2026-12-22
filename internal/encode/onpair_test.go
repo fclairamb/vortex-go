@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"testing"
+
+	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
 // dictOf reads the dictionary out of the node of the reference: the bytes of the tokens and
@@ -234,6 +236,19 @@ func TestNarrowOnPair(t *testing.T) {
 		if got := n.Kids[i].Bufs[0].Align; got != want {
 			t.Errorf("child %d: %d bytes, want %d", i, got, want)
 		}
+	}
+	// offsets of 8 bytes, which only an array of more than 2^32 codes has, are narrowed as well
+	n = OnPairBytes(e, vals, nulls)
+	offs := unsafex.Slice[uint32](n.Kids[2].Bufs[0].Data)
+	wide := make([]uint64, len(offs))
+	for i, o := range offs {
+		wide[i] = uint64(o)
+	}
+	n.Kids[2] = e.leaf(unsafex.Bytes(wide), 8, nil, len(wide))
+	NarrowOnPair(e, n)
+	checkStrings(t, n, vals, nulls)
+	if got := n.Kids[2].Bufs[0].Align; got != 2 {
+		t.Errorf("offsets of 8 bytes: %d bytes once narrowed, want 2", got)
 	}
 	// every row null is a constant, which stays as it is
 	all := []bool{true, true}
