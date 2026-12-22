@@ -5,6 +5,8 @@ import (
 	"math"
 	"math/bits"
 	"slices"
+
+	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
 // OnPair: a dictionary of at most 4096 tokens of 1 to 16 bytes, trained on the strings of a
@@ -559,20 +561,13 @@ func NarrowOnPair(e *Encoder, n *Node) {
 	}
 	var ptypes [4]int
 	for i, k := range n.Kids[:4] {
-		b := k.Bufs[0]
-		count := len(b.Data) / b.Align
-		var top uint64
-		for j := range count {
-			top = max(top, getWidth(b.Data[j*b.Align:], b.Align))
-		}
-		ptype, w := narrow(top)
-		ptypes[i] = ptype
-		if w < b.Align {
-			out := e.allocDirty(w * count)
-			for j := range count {
-				putWidth(out[j*w:], w, getWidth(b.Data[j*b.Align:], b.Align))
-			}
-			n.Kids[i] = e.leaf(out, w, nil, count)
+		switch b := k.Bufs[0]; b.Align {
+		case 2:
+			n.Kids[i], ptypes[i] = narrowLeaf(e, k, unsafex.Slice[uint16](b.Data))
+		case 4:
+			n.Kids[i], ptypes[i] = narrowLeaf(e, k, unsafex.Slice[uint32](b.Data))
+		default:
+			n.Kids[i], ptypes[i] = narrowLeaf(e, k, unsafex.Slice[uint64](b.Data))
 		}
 	}
 	e.tmp = putUint(e.tmp[:0], 1, uint64(ptypes[3]))
@@ -582,4 +577,20 @@ func NarrowOnPair(e *Encoder, n *Node) {
 	e.tmp = putUint(e.tmp, 6, uint64(ptypes[1]))
 	e.tmp = putUint(e.tmp, 7, uint64(ptypes[2]))
 	n.Meta = e.keep(e.tmp)
+}
+
+// narrowLeaf is k, the array of the integers v, on the smallest unsigned integer that holds
+// them, and the PType number of that integer. k itself when it is already the smallest.
+func narrowLeaf[T unsafex.Unsigned](e *Encoder, k *Node, v []T) (n *Node, ptype int) {
+	var top T
+	for _, x := range v {
+		top = max(top, x)
+	}
+	ptype, w := narrow(uint64(top))
+	if w == unsafex.Size[T]() {
+		return k, ptype
+	}
+	out := e.allocDirty(w * len(v))
+	storeWords(out, v, 8*w)
+	return e.leaf(out, w, nil, len(v)), ptype
 }

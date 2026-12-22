@@ -588,6 +588,14 @@ the five, 1 thread, in a cloud container (a Xeon at 2.1 GHz, Go 1.27.5):
   4.5%), `match` 10%;
 - `tpch_lineitem/write_none`: `(*dictEnc).codeRows` 29%, `utf8.ValidString` 10%, `memmove` 9%.
 
+**`getWidth`, pushed on 2026-12-22.** It reads an integer one byte at a time, whatever its
+width, and two loops called it for every value of a column: `NarrowOnPair`, twice a value (the
+largest one, then the copy), and `decimalInt64`, which then compared the 8 bytes above one by
+one. The first now reads a slice of the type of the integers, the second whole words. The
+files are byte-identical. Share of the two in the profile, against the rest of it, 1 thread:
+12.6% to 3.9% of `tpch_lineitem/write_default`, 4.8% to 0.9% of `gen16/write_default`, so
+about −8% and −4% of the time of the write.
+
 **The matcher of OnPair, pushed.** `match` is the longest token at a position: 2.4 million
 times for the 100,000 rows of `dbbat_wide`, 57 ns each. It read the lengths of the tokens
 that start with the same **two** bytes (4,096 slots), and looked each length up in the table

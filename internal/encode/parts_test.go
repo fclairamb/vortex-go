@@ -95,6 +95,14 @@ func TestDecimalBytesRefuses(t *testing.T) {
 	if _, ok := DecimalBytes(e, neg, 16, nil); ok {
 		t.Fatal("a value below an i64 is written")
 	}
+	// at 32 bytes, each of the three words above the i64 counts
+	for at := 8; at < 32; at += 8 {
+		raw := make([]byte, 32)
+		raw[at] = 1
+		if _, ok := DecimalBytes(e, raw, 32, nil); ok {
+			t.Fatalf("a value above an i64 is written: byte %d of 32 is set", at)
+		}
+	}
 	for _, w := range []int{0, 3, 64} {
 		if _, ok := DecimalBytes(e, make([]byte, 6), w, nil); ok {
 			t.Fatalf("a width of %d", w)
