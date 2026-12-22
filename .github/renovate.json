@@ -118,6 +118,33 @@
       ]
     },
     {
+      "description": "The version of this library follows the one of vortex-data: a minor there is a minor here, a patch there is a patch here. The type of the PR title decides, through release-please: feat makes a minor, fix makes a patch, chore (the default) makes no release. A major is a feat too: before v1 a breaking change is a minor here.",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchDepNames": [
+        "vortex-data"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "semanticCommitType": "feat"
+    },
+    {
+      "description": "See the rule above.",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchDepNames": [
+        "vortex-data"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "semanticCommitType": "fix"
+    },
+    {
       "description": "tools/variantjson must use the arrow-rs version that the pinned vortex crates depend on: two arrow-array majors in one build do not type-check (arrow 60 broke Build on 2026-11-21). A major of these crates comes with a Vortex update, never alone.",
       "matchManagers": [
         "cargo"

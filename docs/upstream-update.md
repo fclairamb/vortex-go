@@ -9,6 +9,12 @@ package, so the same PR; `TestReadmeVortexVersion` wants the two equal), with up
 release notes. It is never merged
 automatically. CI is red on that PR until the refresh is in and the Go code follows.
 
+The title of that PR sets the next version of this library, through release-please: an
+upstream minor is a `feat(deps):`, so a minor here, and an upstream patch is a `fix(deps):`, so
+a patch here (`semanticCommitType` in `.github/renovate.json`). Keep that type when you edit the
+title. The release holds everything merged since the last one, so an upstream patch released
+together with a `feat:` of ours is a minor.
+
 The `vortex` crates of `tools/*/Cargo.toml` (bench-rust, variantjson, vectors) are pinned
 (`=x.y.z`) to the newest release on crates.io. The crates come out after the PyPI wheel, so on a
 `.vortex-version` PR they are still the previous release, and the interop gate reads the new
