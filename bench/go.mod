@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/fclairamb/vortex-go v0.2.0
-	github.com/parquet-go/parquet-go v0.34.0
+	github.com/parquet-go/parquet-go v0.34.1
 )
 
 require (
