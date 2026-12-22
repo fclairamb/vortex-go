@@ -87,6 +87,8 @@ func (e *Encoder) classify(k *keys, rows int, nulls []bool) (distinct, nullCode 
 	tabSize := 1 << bits.Len(uint(2*rows+1))
 	switch {
 	case k.kind != keyNumbers:
+	case k.w == 1 && nulls == nil:
+		return classifyBytes(e.dt, k.raw[:rows]), -1
 	case k.w == 1:
 		return classifyWords(e.dt, k.raw[:rows], nulls, tabSize)
 	case k.w == 2:
@@ -166,6 +168,29 @@ func classifyWords[T unsafex.Unsigned](dt *dictTables, v []T, nulls []bool, size
 		count[code]++
 	}
 	return distinct, nullCode
+}
+
+// classifyBytes is classify for bytes with no null: each value has a place for its code, and
+// the rows are counted apart (ByteCounts).
+func classifyBytes(dt *dictTables, v []byte) (distinct int) {
+	var code [256]int32 // the code of the value, plus 1
+	first, codes := dt.first, dt.codes[:len(v)]
+	for i, x := range v {
+		c := code[x]
+		if c == 0 {
+			first[distinct] = int32(i)
+			distinct++
+			c = int32(distinct)
+			code[x] = c
+		}
+		codes[i] = uint32(c - 1)
+	}
+	for x, n := range ByteCounts(v) {
+		if n != 0 {
+			dt.count[code[x]-1] = int32(n)
+		}
+	}
+	return distinct
 }
 
 // grow returns s with n elements, kept when it is large enough.

@@ -799,6 +799,13 @@ files are byte-identical. Interleaved with `main`, 8 runs, 4 threads:
 are in a buffer of its own (1 MiB for 65,536 rows), not in the blocks of the writer: +2 MiB
 of `B/op` for these files of three uuid columns.
 
+**The dictionary of those bytes, pushed on 2026-12-22.** `classifyWords[uint8]` went through a
+hash table, a comparison with the first row of the value and a counter in memory for each
+byte. Bytes with no null have a table of 256 codes instead (`classifyBytes`), and are counted
+apart by `ByteCounts`. The files are byte-identical. In a cloud container, 1 thread,
+`classify` goes from 15.0% to 4.2% of the rest of the profile of `dbbat_narrow/write_default`:
+about −9% of the write.
+
 Still compressed as they are written, on one core: the children of a list, of a map and of a
 fixed-size list (a uuid inside one too), the offsets of a list, and the chunks of a
 dictionary layout but for its last run. No case of `bench/cases.json` has a nested column:
