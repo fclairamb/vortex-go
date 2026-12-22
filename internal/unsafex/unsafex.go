@@ -165,3 +165,9 @@ func GatherNull[T, V any](rows []T, off, offValid uintptr, dst []V, null []bool)
 func Store64(b []byte, off int, v uint64) {
 	*(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), off)) = v
 }
+
+// Load64 reads the 8 bytes at b[off:], in the byte order of the machine, with no test of the
+// range: the caller has checked that 0 <= off and off+8 <= len(b).
+func Load64(b []byte, off int) uint64 {
+	return *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), off))
+}

@@ -521,8 +521,9 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    −24 %; the mapped cases −9 to −22 %. Not measured on arm64, which has more registers and
    no CX rule: expect less there. What that profile leaves to try: `fillSequence` adds the
    step to the value before it, one value a cycle (several running sums would not wait for
-   each other), and the listings of `onPairBulk`, `gatherRanges`, `fsstRows` and `joinRD`
-   have not been read for the same fault. The writes are not there: `tpch/write_compact` is
+   each other), and the listings of `gatherRanges`, `fsstRows` and `joinRD`
+   have not been read for the same fault (`onPairBulk` had it: its loop over a batch is a
+   function of its own since 2026-12-22, −46 to −49 % a token in `BenchmarkOnPairBulk`). The writes are not there: `tpch/write_compact` is
    Pco (`train` 16 %, `sortLatents` 10 %, `symbols` 9 %) and OnPair `match` 11 %, as on the
    Mac.
 3. **The OnPair decode, what is left.** The table of `offset<<5 | length` was **pushed on
