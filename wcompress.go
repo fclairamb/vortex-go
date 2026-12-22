@@ -191,6 +191,7 @@ type waiting struct {
 	arena []byte
 	uuids []byte // the bytes of the rows of a uuid column, end to end: node is their array
 	stats astat  // the statistics of the rows, found with the compressed array
+	cost  int    // about what compressing it costs: the bytes of its rows, at most chunkBytes
 	bare  bool   // the chunk has no statistics, see Writer.chunkStats
 }
 
@@ -234,11 +235,20 @@ func (w *Writer) queueChunk(c *column) {
 	c.buf, q.buf = q.buf, c.buf
 	c.arena, q.arena = q.arena, c.arena
 	q.bare = !w.chunkStats()
+	q.cost = min(c.size, chunkBytes) // past a full chunk, the type of the rows says more than their size
 	c.waiting++
 	w.queue = append(w.queue, q)
 	if w.queued += c.size; w.full() {
 		w.drain()
 	}
+}
+
+// costliestFirst sorts the chunks of a drain in the order they are compressed: a large one that
+// started last would run alone at the end, the other cores with nothing left to take. The full
+// chunks stay in the order of the columns.
+func costliestFirst(q []*waiting) []*waiting {
+	slices.SortStableFunc(q, func(a, b *waiting) int { return b.cost - a.cost })
+	return q
 }
 
 // drain compresses the chunks that wait, in parallel, then writes them in order.
@@ -254,16 +264,19 @@ func (w *Writer) drain() {
 			compressWaiting(c)
 		}
 	} else {
+		order := costliestFirst(append(w.order[:0], q...))
 		var next atomic.Int32
 		var wg sync.WaitGroup
 		for range workers {
 			wg.Go(func() {
-				for i := int(next.Add(1)) - 1; i < len(q); i = int(next.Add(1)) - 1 {
-					compressWaiting(q[i])
+				for i := int(next.Add(1)) - 1; i < len(order); i = int(next.Add(1)) - 1 {
+					compressWaiting(order[i])
 				}
 			})
 		}
 		wg.Wait()
+		clear(order)
+		w.order = order[:0]
 	}
 	for _, c := range q {
 		if c.c.t.kind == UUID {
