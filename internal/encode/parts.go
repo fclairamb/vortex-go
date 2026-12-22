@@ -1,6 +1,7 @@
 package encode
 
 import (
+	"encoding/binary"
 	"math"
 
 	"github.com/fclairamb/vortex-go/internal/protowire"
@@ -45,17 +46,13 @@ func DecimalBytes(e *Encoder, raw []byte, width int, nulls []bool) (*Node, bool)
 
 // decimalInt64 is the value of a decimal of width bytes, when it fits an i64.
 func decimalInt64(b []byte, width int) (int64, bool) {
-	v := int64(getWidth(b, min(width, 8)))
 	if width < 8 {
 		shift := 64 - 8*width
-		return v << shift >> shift, true
+		return int64(getWidth(b, width)) << shift >> shift, true
 	}
-	ext := byte(0)
-	if v < 0 {
-		ext = 0xff
-	}
-	for _, x := range b[8:] {
-		if x != ext {
+	v := int64(binary.LittleEndian.Uint64(b))
+	for b = b[8:width]; len(b) > 0; b = b[8:] {
+		if int64(binary.LittleEndian.Uint64(b)) != v>>63 { // a word above is the sign of v
 			return 0, false
 		}
 	}
