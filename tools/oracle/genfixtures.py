@@ -43,6 +43,22 @@ def masked(r):
     })
 
 
+def nullable_bools(r):
+    """Booleans with nulls, which the writer compresses since 0.99: long runs (run-end), and
+    columns dominated by null, false or true (sparse)."""
+    n = 30000
+    rare = [r.random() < 0.01 for _ in range(n)]
+    other = [r.random() < 0.5 for _ in range(n)]
+    return pa.table({
+        "runs": pa.array([[True, False, None][(i // 500) % 3] for i in range(n)], pa.bool_()),
+        "mostly_null": pa.array([o if p else None for p, o in zip(rare, other)], pa.bool_()),
+        "mostly_false": pa.array([(True if o else None) if p else False
+                                  for p, o in zip(rare, other)], pa.bool_()),
+        "mostly_true": pa.array([(False if o else None) if p else True
+                                 for p, o in zip(rare, other)], pa.bool_()),
+    })
+
+
 def uuid_table(r):
     ids = [uuid.UUID(int=r.getrandbits(128), version=4).bytes for _ in range(20)]
     return pa.table({
@@ -223,6 +239,7 @@ def compact(path, array):
 FIXTURES = [
     ("onpair.vortex", onpair, "vortex.onpair"),
     ("masked.vortex", masked, "vortex.masked"),
+    ("nullable_bools.vortex", nullable_bools, "vortex.sparse"),
     ("uuid.vortex", uuid_table, None),
     ("types_matrix.vortex", types_matrix, None),
     ("empty.vortex", empty, None),

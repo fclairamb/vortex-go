@@ -7,3 +7,4 @@ coverage.txt
 /_site/
 /tools/variantjson/target/
 /cmd/govtx/govtx
+/tools/dictu32/target/

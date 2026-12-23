@@ -1,4 +1,4 @@
-.PHONY: arrow-bench arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata api bench bench-compare bench-parquet bench-rust bench-json
+.PHONY: arrow-bench arrow-check arrow-nocgo arrow-deps arrow-cover arrow-race site check test race cover nocgo deps lint fixtures edition oracle upstream fuzz bigfile oracle-all compat interop vectors metadata dictu32 api bench bench-compare bench-parquet bench-rust bench-json
 
 # Every blocking gate. CI runs this, run it before every push.
 check: nocgo deps cover race arrow-check
@@ -159,6 +159,12 @@ vectors:
 # reader reads back from it (testdata/metadata). Needs cargo and network; the tests never do.
 metadata:
 	cd tools/variantjson && cargo run --release -q --bin filemeta -- write ../../testdata/metadata/rust.vortex > ../../testdata/metadata/rust.vortex.metadata
+
+# The file whose dictionaries have u32 codes, which vortex-data cannot write
+# (testdata/fixtures/compat/0.99.0). Needs cargo and network; make oracle then writes its
+# expected values.
+dictu32:
+	cd tools/dictu32 && cargo run --release -q -- ../../testdata/fixtures/compat/0.99.0/dict_u32.vortex
 
 # Everything a .vortex-version bump needs.
 upstream: fixtures edition oracle

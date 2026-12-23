@@ -1,0 +1,14 @@
+[package]
+name = "dictu32"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Writes testdata/fixtures/compat/0.99.0/dict_u32.vortex: dictionaries with u32 codes, which the
+# reference writer makes since 0.99 when its dictionary limit is above 65,536. vortex-data has no
+# such option in Python, hence this program (see src/main.rs).
+[dependencies]
+vortex = { version = "=0.99.0", default-features = false, features = ["files", "zstd", "tokio"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros"] }
+
+[workspace]

@@ -1,0 +1,73 @@
+{
+  "columns": {
+    "i": {
+      "first": [
+        "None",
+        "419001257",
+        "338001014",
+        "257000771",
+        "176000528"
+      ],
+      "last": [
+        "405001215",
+        "324000972",
+        "243000729",
+        "162000486",
+        "81000243"
+      ],
+      "nulls": 2308,
+      "sha256": "3b69a86e4ca994af8cb3f74d963df92d399f0d460c9deda52345e4cb23e440cc"
+    },
+    "s": {
+      "first": [
+        "None",
+        "value-0007-of-the-dictionary",
+        "value-0014-of-the-dictionary",
+        "value-0021-of-the-dictionary",
+        "value-0028-of-the-dictionary"
+      ],
+      "last": [
+        "value-0265-of-the-dictionary",
+        "value-0272-of-the-dictionary",
+        "None",
+        "value-0286-of-the-dictionary",
+        "value-0293-of-the-dictionary"
+      ],
+      "nulls": 2728,
+      "sha256": "546fc6abb5556fdccae0de7f5011342568395916d35819a90f2822f311506591"
+    }
+  },
+  "encodings": [
+    "fastlanes.bitpacked.v2",
+    "vortex.bool",
+    "vortex.dict",
+    "vortex.fsst",
+    "vortex.primitive",
+    "vortex.runend",
+    "vortex.shared",
+    "vortex.sparse",
+    "vortex.struct"
+  ],
+  "rows": 30000,
+  "schema": {
+    "fields": [
+      {
+        "dtype": {
+          "kind": "utf8",
+          "nullable": true
+        },
+        "name": "s"
+      },
+      {
+        "dtype": {
+          "kind": "primitive",
+          "nullable": true,
+          "ptype": "i64"
+        },
+        "name": "i"
+      }
+    ],
+    "kind": "struct",
+    "nullable": false
+  }
+}
