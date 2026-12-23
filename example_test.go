@@ -167,6 +167,62 @@ func ExampleFile_Scan() {
 	// Output: 4 [1000 1001 1002 1003]
 }
 
+// Count the rows of each value of a column. The dictionary of the file gives the group of a row
+// from an integer: the strings are read once per dictionary, not once per row.
+func ExampleColumn_Dict() {
+	type Row struct {
+		City string `vortex:"city"`
+	}
+	cities := []string{"Paris", "Lyon", "Paris", "Nantes", "Paris", "Lyon"}
+	rows := make([]Row, 6000)
+	for i := range rows {
+		rows[i].City = cities[i%len(cities)]
+	}
+	var file bytes.Buffer
+	w := vortex.NewRowWriter[Row](&file, vortex.WriteOptions{})
+	if _, err := w.Write(rows); err != nil {
+		log.Fatal(err)
+	}
+	if err := w.Close(); err != nil {
+		log.Fatal(err)
+	}
+	f, err := vortex.Open(bytes.NewReader(file.Bytes()), int64(file.Len()))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	counts := map[string]int{}
+	var codes []int
+	var perCode []int // the rows of each value, in the batch
+	for b, err := range f.Scan(context.Background(), vortex.Query{}, "city") {
+		if err != nil {
+			log.Fatal(err)
+		}
+		col := b.Col(0)
+		var values *vortex.Column
+		var ok bool
+		if codes, values, ok = col.Dict(codes); !ok { // no dictionary: read the strings
+			for i := range b.Len() {
+				counts[string(col.Bytes(i))]++
+			}
+			continue
+		}
+		perCode = append(perCode[:0], make([]int, values.Len())...)
+		for _, k := range codes {
+			if k >= 0 { // -1 is a null row
+				perCode[k]++
+			}
+		}
+		for k, n := range perCode {
+			if n > 0 {
+				counts[string(values.Bytes(k))] += n
+			}
+		}
+	}
+	fmt.Println(counts)
+	// Output: map[Lyon:2000 Nantes:1000 Paris:3000]
+}
+
 // Write a file that Vortex 0.83 and older can open: the edition is the oldest one.
 func ExampleWriteOptions_edition() {
 	s := vortex.NewSchema(vortex.Field{Name: "id", Type: vortex.Int64Type()})

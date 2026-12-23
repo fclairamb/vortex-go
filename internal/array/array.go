@@ -1,5 +1,7 @@
 package array
 
+import "slices"
+
 // Bitmap is a sequence of bits, the first one being bit Off of Bytes (least significant
 // bit first).
 type Bitmap struct {
@@ -48,6 +50,8 @@ type Array struct {
 	Elems *Array
 	// Var is the content of a Variant array.
 	Var *VariantData
+	// Dict is set when the rows were read from a dictionary layout: DictCodes gives their codes.
+	Dict *Dict
 	// Data is, for Prim, the values, little-endian; for Decimal, the values at Width bytes
 	// each, little-endian two's complement; for Utf8 and Binary, the bytes Starts and Ends
 	// point into.
@@ -56,11 +60,17 @@ type Array struct {
 	// of the row. Ranges may overlap and come in any order, but stay inside their target.
 	Starts, Ends []int
 	Fields       []*Array
-	Bits         Bitmap // Bool: the values
-	vbits        Bitmap // the Validity of an array made by SliceInto
-	Type         DType
-	Width        int // Decimal: the bytes of a stored value
-	Len          int
+	// Codes is, for an array with a Dict, the codes: little-endian integers of Dict.Width
+	// bytes, the code of a null row being anything. Row i has the code i, or the code Picks[i]
+	// when Picks is not nil: the codes of the rows a filter keeps are only gathered when they
+	// are asked for.
+	Codes []byte
+	Picks []int
+	Bits  Bitmap // Bool: the values
+	vbits Bitmap // the Validity of an array made by SliceInto
+	Type  DType
+	Width int // Decimal: the bytes of a stored value
+	Len   int
 	// VOff is, for a Variant array, the row of Var that row 0 is.
 	VOff int
 	// fresh is set by a decoder whose Data nothing else reads: the decoder of the parent may
@@ -94,6 +104,7 @@ func (a *Array) Clone() *Array {
 	}
 	c.Elems = a.Elems.Clone()
 	c.Fields = cloneAll(a.Fields)
+	c.Picks = slices.Clone(a.Picks) // the scan writes the rows of its next batch over them
 	if a.Var != nil {
 		v := *a.Var
 		v.Metadata, v.Value, v.Typed = v.Metadata.Clone(), v.Value.Clone(), v.Typed.Clone()
@@ -121,11 +132,11 @@ func (a *Array) Slice(off, n int) *Array { return a.SliceInto(new(Array), off, n
 // SliceInto is Slice into out, which it overwrites and returns. It allocates nothing when out
 // was filled by an earlier SliceInto of an array of the same shape: the children of a struct
 // or of a fixed-size list are sliced into the ones out already has. out must not share any
-// node with a.
+// node with a. The rows lose their dictionary, if they have one.
 func (a *Array) SliceInto(out *Array, off, n int) *Array {
 	fields, elems := out.Fields, out.Elems
 	*out = *a
-	out.Len, out.fresh = n, false
+	out.Len, out.fresh, out.Dict, out.Codes, out.Picks = n, false, nil, nil, nil
 	if a.Skipped != nil {
 		return out
 	}
