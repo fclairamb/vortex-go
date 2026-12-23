@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.5.0](https://github.com/fclairamb/vortex-go/compare/v0.4.5...v0.5.0) (2026-12-23)
+
+
+### Features
+
+* Column.Dict gives the codes and the values of a dictionary column ([#146](https://github.com/fclairamb/vortex-go/issues/146)) ([31d8264](https://github.com/fclairamb/vortex-go/commit/31d8264af9443d57b2fb63aa2737019d0333592b))
+* **deps:** update the vortex format to v0.99.0 ([#144](https://github.com/fclairamb/vortex-go/issues/144)) ([0b851f9](https://github.com/fclairamb/vortex-go/commit/0b851f91eb567b1529102c96cc9f095b9206f47e))
+
+
+### Bug Fixes
+
+* **govtx:** go install compiles again, and the Rust benchmark decodes on every core ([#145](https://github.com/fclairamb/vortex-go/issues/145)) ([de28d22](https://github.com/fclairamb/vortex-go/commit/de28d222fa03d7cc23563f7209be35ab224f0a46))
+
+
+### Performance Improvements
+
+* a sample of a thousand numbers starts from 128 Pco bins, not 256 ([#136](https://github.com/fclairamb/vortex-go/issues/136)) ([f412abc](https://github.com/fclairamb/vortex-go/commit/f412abcb2c604d8b7c266d77ac04927944deee04))
+* build the dictionary of a byte column without a hash table ([#141](https://github.com/fclairamb/vortex-go/issues/141)) ([5498e0e](https://github.com/fclairamb/vortex-go/commit/5498e0e34517dd72f3ee7ca765c650392b3fa8cf))
+* compress the largest chunk of a drain first ([#140](https://github.com/fclairamb/vortex-go/issues/140)) ([bb5d6ea](https://github.com/fclairamb/vortex-go/commit/bb5d6ea260a2337d14a66c432f281a381f797ba7))
+* decode OnPair tokens in a loop that keeps its values in registers ([#139](https://github.com/fclairamb/vortex-go/issues/139)) ([dd0691e](https://github.com/fclairamb/vortex-go/commit/dd0691ec5af4fb262954714dafd3eee876772475))
+* read OnPair integers and decimals by words, not byte by byte ([#142](https://github.com/fclairamb/vortex-go/issues/142)) ([2f19244](https://github.com/fclairamb/vortex-go/commit/2f19244d1d01ad17d854f9b58364b18805eb75a7))
+
 ## [0.4.5](https://github.com/fclairamb/vortex-go/compare/v0.4.4...v0.4.5) (2026-12-18)
 
 
