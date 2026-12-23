@@ -100,7 +100,7 @@
       "groupName": "github-actions"
     },
     {
-      "description": "A new Vortex release is work to do, not a version to merge. It is never grouped and never automerged. Its label hands it to the agent.",
+      "description": "A new Vortex release is work to do, not only a version to merge. It is never grouped. The autopilot label hands it to the agent, the automerge label merges it once CI is green. Renovate itself does not merge it (automerge: false).",
       "matchDatasources": [
         "pypi"
       ],
@@ -110,12 +110,40 @@
       "sourceUrl": "https://github.com/vortex-data/vortex",
       "automerge": false,
       "labels": [
+        "automerge",
         "autopilot"
       ],
       "commitMessageTopic": "the Vortex format",
       "prBodyNotes": [
         "This PR only changes `.vortex-version` and the release named in the README. CI stays red until the Go implementation follows upstream `{{{currentVersion}}}` to `{{{newVersion}}}`. The procedure is in [docs/upstream-update.md](../blob/main/docs/upstream-update.md)."
       ]
+    },
+    {
+      "description": "The version of this library follows the one of vortex-data: a minor there is a minor here, a patch there is a patch here. The type of the PR title decides, through release-please: feat makes a minor, fix makes a patch, chore (the default) makes no release. A major is a feat too: before v1 a breaking change is a minor here.",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchDepNames": [
+        "vortex-data"
+      ],
+      "matchUpdateTypes": [
+        "major",
+        "minor"
+      ],
+      "semanticCommitType": "feat"
+    },
+    {
+      "description": "See the rule above.",
+      "matchDatasources": [
+        "pypi"
+      ],
+      "matchDepNames": [
+        "vortex-data"
+      ],
+      "matchUpdateTypes": [
+        "patch"
+      ],
+      "semanticCommitType": "fix"
     },
     {
       "description": "tools/variantjson must use the arrow-rs version that the pinned vortex crates depend on: two arrow-array majors in one build do not type-check (arrow 60 broke Build on 2026-11-21). A major of these crates comes with a Vortex update, never alone.",
