@@ -80,6 +80,10 @@ jobs:
       - name: make bench-json
         run: make bench-json
 
+      # One line, in the log too: the numbers of a pull request are read without the artifact.
+      - name: The numbers
+        run: cat bench.json
+
       - name: Upload bench.json
         uses: actions/upload-artifact@v7
         with:

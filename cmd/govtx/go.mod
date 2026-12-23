@@ -3,7 +3,7 @@ module github.com/fclairamb/vortex-go/cmd/govtx
 go 1.26.0
 
 require (
-	github.com/fclairamb/vortex-go v0.2.1
+	github.com/fclairamb/vortex-go v0.4.5
 	github.com/parquet-go/parquet-go v0.34.1
 )
 

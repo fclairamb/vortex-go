@@ -83,7 +83,7 @@ struct Done {
     bytes: u64,
 }
 
-async fn canonical_bytes(array: ArrayRef, session: &VortexSession) -> VortexResult<u64> {
+fn canonical_bytes(array: ArrayRef, session: &VortexSession) -> VortexResult<u64> {
     let mut ctx = session.create_execution_ctx();
     let c = array.execute::<RecursiveCanonical>(&mut ctx)?;
     Ok(c.0.into_array().nbytes())
@@ -114,12 +114,17 @@ async fn scan(
         let n = file.row_count() as f64;
         b = b.with_row_range((n * from) as u64..(n * to) as u64);
     }
-    let mut stream = b.into_array_stream()?;
+    // The chunks are decoded in the tasks the scan spawns on the workers of the runtime. In the
+    // loop below they would be decoded one after the other, by one thread whatever the count.
+    let decoder = session.clone();
+    let mut stream = b
+        .map(move |chunk| Ok((chunk.len() as u64, canonical_bytes(chunk, &decoder)?)))
+        .into_stream()?;
     let mut done = Done { rows: 0, bytes: 0 };
     while let Some(chunk) = stream.next().await {
-        let chunk = chunk?;
-        done.rows += chunk.len() as u64;
-        done.bytes += canonical_bytes(chunk, session).await?;
+        let (rows, bytes) = chunk?;
+        done.rows += rows;
+        done.bytes += bytes;
     }
     Ok(done)
 }
