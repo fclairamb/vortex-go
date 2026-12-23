@@ -10,7 +10,7 @@
 A pure Go reader and writer for the [Vortex](https://vortex.dev) columnar file format: no cgo, one
 dependency (`klauspost/compress`, for zstd), and scans that keep up with the Rust reference.
 
-Follows [vortex-data/vortex](https://github.com/vortex-data/vortex) release [0.98.0](https://github.com/vortex-data/vortex/releases/tag/0.98.0).
+Follows [vortex-data/vortex](https://github.com/vortex-data/vortex) release [0.99.0](https://github.com/vortex-data/vortex/releases/tag/0.99.0).
 
 The site, with how to use it and how it compares with the Rust implementation: <https://fclairamb.github.io/vortex-go/>.
 
