@@ -28,10 +28,11 @@ type Batch struct {
 }
 
 // Keep extends the life of the memory of the batch past the loop iteration: the batch, its
-// columns, and the slices that Values, Bytes, Bits, Ranges, FixedBytes and Validity return for
-// them, stay valid until release is called. The scan goes on: the next batch is decoded into
-// other memory. Keep must be called during the iteration that returns the batch. Take the
-// columns (Col) after Keep: a *Column taken before it still points at the scan's storage.
+// columns, the slices that Values, Bytes, Bits, Ranges, FixedBytes and Validity return for
+// them, and the values that Dict returns, stay valid until release is called. The scan goes
+// on: the next batch is decoded into other memory. Keep must be called during the iteration
+// that returns the batch. Take the columns (Col) after Keep: a *Column taken before it still
+// points at the scan's storage.
 //
 // release may be called from any goroutine; a second call does nothing. Until then, the
 // memory of the batch is out of the scan's reuse: a consumer that keeps every batch allocates
@@ -77,6 +78,10 @@ type Column struct {
 
 // Type is the logical type of the column.
 func (c *Column) Type() Type { return c.typ }
+
+// Len is the number of rows of the column: the one of the batch for a column of a batch, the
+// number of elements for Elems, and the number of values for the values of Dict.
+func (c *Column) Len() int { return c.arr.Len }
 
 // checkRow panics when row i is not in the column.
 func (c *Column) checkRow(i int) {
@@ -164,6 +169,26 @@ func (c *Column) Ranges() (data []byte, starts, ends []int) {
 		panic(fmt.Sprintf("vortex: Ranges on a column of type %s", c.typ))
 	}
 	return c.arr.Data, c.arr.Starts[:c.arr.Len], c.arr.Ends[:c.arr.Len]
+}
+
+// Dict returns the dictionary the rows of the batch were read from: row i is the row codes[i] of
+// values, and codes[i] is -1 when row i is null. A caller that groups or compares the rows can
+// then work once per value, and on integers for the rows. ok is false when the file does not
+// store these rows in a dictionary layout: the choice is the writer's, and it can change from
+// one batch to the next. The other accessors work either way.
+//
+// The codes are written in buf, which is grown when it is too small (nil is fine), and are the
+// caller's to keep. values is a view, valid like the batch. Batches that share a dictionary
+// return the same pointer, so what was computed for each value holds while values does not
+// change; a column may have several dictionaries, one after the other. The values may hold a
+// value twice, a null, and values that no row of the batch has.
+func (c *Column) Dict(buf []int) (codes []int, values *Column, ok bool) {
+	d := c.arr.Dict
+	if d == nil {
+		return nil, nil, false
+	}
+	v := d.View(func(a *array.Array) any { return &Column{arr: a, typ: c.typ} })
+	return c.arr.DictCodes(buf), v.(*Column), true
 }
 
 // FixedBytes returns the values of a Decimal or a UUID column, width bytes each: row i is

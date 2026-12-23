@@ -163,7 +163,7 @@ type dict struct {
 	codes  reader
 	f      *File
 	values *layoutNode
-	vals   *array.Array
+	vals   *array.Dict // nil until they are read
 	path   string
 	t      array.DType
 	opt    array.Options
@@ -270,9 +270,11 @@ func (d *dict) load() error {
 		if err != nil {
 			return err
 		}
-		if d.vals, err = readAll(r, d.t); err != nil {
+		vals, err := readAll(r, d.t)
+		if err != nil {
 			return err
 		}
+		d.vals = &array.Dict{Values: vals, Width: d.ptype.Width()}
 	}
 	return nil
 }
@@ -282,9 +284,12 @@ func (d *dict) rowsOf(codes *array.Array) (*array.Array, error) {
 	// The rows are made in the memory of the ones of the batch before, which stays in the
 	// cache of the processor.
 	d.arena.Release()
-	a, err := array.TakeDictInto(&d.slot, d.arena, d.vals, codes, d.ptype, d.t)
+	a, err := array.TakeDictInto(&d.slot, d.arena, d.vals.Values, codes, d.ptype, d.t)
 	if err != nil {
 		return nil, fmt.Errorf("%w: layout: dict: %v", ErrCorrupt, err)
+	}
+	if a.Skipped == nil { // the codes stay for as long as the rows do, see Column.Dict
+		a.Codes, a.Dict = codes.Data[:codes.Len*d.vals.Width], d.vals
 	}
 	d.finish()
 	return a, nil

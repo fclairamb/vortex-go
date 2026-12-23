@@ -1,6 +1,10 @@
 package array
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+	"sync"
+)
 
 // decodeDict decodes vortex.dict: metadata {values_len, codes_ptype, is_nullable_codes?,
 // all_values_referenced?}, children the codes and the values. A null code is a null row. The
@@ -291,4 +295,55 @@ func gatherValidity[C word](ar *Arena, values *Bitmap, vlen int, codes []C, vali
 		}
 	}
 	return bytes
+}
+
+// Dict is the values of a dictionary, which every array whose rows are read from it shares.
+type Dict struct {
+	Values *Array
+	view   any
+	Width  int // the bytes of a code
+	once   sync.Once
+}
+
+// View returns what mk makes of the values, the same one at each call: it is made once, by the
+// first call.
+func (d *Dict) View(mk func(values *Array) any) any {
+	d.once.Do(func() { d.view = mk(d.Values) })
+	return d.view
+}
+
+// DictCodes returns the codes of the rows of an array that has a Dict, -1 for a null row, in
+// the memory of buf when it is large enough.
+func (a *Array) DictCodes(buf []int) []int {
+	buf = slices.Grow(buf[:0], a.Len)[:a.Len]
+	switch a.Dict.Width {
+	case 1:
+		widenCodes(buf, a.Codes, a.Picks, a.Validity)
+	case 2:
+		widenCodes(buf, words[uint16](a.Codes), a.Picks, a.Validity)
+	case 4:
+		widenCodes(buf, words[uint32](a.Codes), a.Picks, a.Validity)
+	default:
+		widenCodes(buf, words[uint64](a.Codes), a.Picks, a.Validity)
+	}
+	return buf
+}
+
+// widenCodes sets dst to the codes, the ones at picks when it is not nil, and to -1 for a row
+// that valid marks null: nil marks none.
+func widenCodes[C word](dst []int, codes []C, picks []int, valid *Bitmap) {
+	if picks != nil {
+		for i, k := range picks {
+			dst[i] = int(codes[k])
+		}
+	} else {
+		for i, c := range codes {
+			dst[i] = int(c)
+		}
+	}
+	if valid != nil {
+		for i := range dst {
+			dst[i] |= ^rowMask[int](valid, i)
+		}
+	}
 }

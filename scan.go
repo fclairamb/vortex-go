@@ -517,6 +517,9 @@ func (p *picked) gather(a *array.Array, sel []int) *array.Array {
 		p.valid = array.Bitmap{Bytes: p.vbytes}
 		out.Validity = &p.valid
 	}
+	if a.Dict != nil {
+		out.Picks = sel
+	}
 	switch a.Type.Kind {
 	case array.Bool:
 		p.bbytes = pickBits(p.bbytes, a.Bits, sel)

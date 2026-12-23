@@ -259,8 +259,8 @@ it is out of scope.
   the file, so a stale view gives wrong data, never a crash.
 - **Keeping a batch without a copy.** `b.Keep()`, called during the iteration, returns a
   `release func()`: until it is called, the batch, its columns and their views (`Values`,
-  `Bytes`, `Bits`, `Ranges`, `FixedBytes`, `Validity`) stay valid, and the scan goes on in
-  other memory. `release` may be called from any goroutine, and a second call does nothing.
+  `Bytes`, `Bits`, `Ranges`, `FixedBytes`, `Validity`, the values of `Dict`) stay valid, and
+  the scan goes on in other memory. `release` may be called from any goroutine, and a second call does nothing.
   The memory of a kept batch is out of the scan's reuse until then: keeping every batch
   allocates as much as copying them, without the copies. A kept batch of `OpenMapped` holds
   the mapping, past `Close`. It is per batch, not a scan option: a consumer that keeps
@@ -272,6 +272,18 @@ it is out of scope.
   column as a bitmap and the bit offset of row 0; `Ranges()` the bytes of a utf8 or binary
   column and the range of each row; `FixedBytes()` the values of a decimal (at the width the
   file stores it) or a UUID. Views, like `Values`.
+- **Dictionaries.** `Dict(buf)` gives the codes and the values of a column that the file stores
+  in a dictionary layout, for a caller that groups or compares: it works once per value, then
+  on integers.
+  - The codes are `[]int`, written in a buffer of the caller, whatever their width in the file.
+    A null row is -1, whether the file has a null code or a null value.
+  - `values` is a `*Column` like any other, of `Len()` values. Its pointer is the identity of the dictionary: the
+    batches that share one return the same pointer, and a new pointer means that what was
+    computed per value has to be computed again.
+  - `ok` is false when there is no dictionary, and may change from one batch to the next. A
+    dictionary inside a segment (the array encoding `vortex.dict`) is not reported: only the
+    layout is, which is where the writers put the ones of a whole column.
+  - The rows are expanded all the same: `Bytes`, `Ranges` and `Values` work on the column.
 - **Row structs.**
   - `string` copies and is always safe. The strings of a field share one block per batch
     (one allocation, not one per row), a copy owned by the garbage collector, never the
