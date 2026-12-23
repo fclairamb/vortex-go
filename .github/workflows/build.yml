@@ -58,13 +58,17 @@ jobs:
 
       # cmd/govtx is a module of its own too, which has parquet-go: the root module never does.
       # Its go.work (in cmd/govtx) makes it build against this checkout and not against the
-      # release its go.mod names, which has not got Layout and Query.Stats yet.
+      # release its go.mod names. go install ...cmd/govtx@latest has no go.work and takes main, so
+      # the build with GOWORK=off checks that the release its go.mod names has all it uses. If it
+      # does not: add the API to the root first, then, in a later pull request,
+      # go -C cmd/govtx get github.com/fclairamb/vortex-go@<release or main commit>, and use it.
       - name: cmd/govtx builds, is linted and passes
         if: matrix.lint
         run: |
           go -C cmd/govtx mod tidy -diff
           go -C cmd/govtx vet ./...
           go -C cmd/govtx test ./...
+          GOWORK=off go -C cmd/govtx build -o /dev/null .
 
       - name: Lint cmd/govtx
         if: matrix.lint

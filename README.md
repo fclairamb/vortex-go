@@ -59,25 +59,28 @@ and [Versus parquet-go](https://fclairamb.github.io/vortex-go/parquet.html) are 
 
 ### Against the Rust implementation
 
-The run of `a476843` (after #118) on the CI runner: AMD EPYC 7763, 4 cores, Go 1.27.4, Vortex
-0.97.0, `gen16` of 1,000,000 rows. The ratio is the time of vortex-go over the time of Rust, on
-a file opened with `OpenFile`: under 1, vortex-go is faster.
+The run of `ed52e7c` (2026-12-23) on the CI runner: Intel Xeon 6975P-C, 4 cores, Go 1.27.5, the
+`vortex` crate 0.97.0, `gen16` of 1,000,000 rows. The ratio is the time of vortex-go over the time
+of Rust, on a file opened with `OpenFile`: under 1, vortex-go is faster.
 
 | Case | vortex-go, 1 thread | Rust, 1 thread | Ratio, 1 thread | Ratio, 4 threads |
 |---|---|---|---|---|
-| `gen16/open` | 82 µs | 147 µs | 0.56 | 0.84 |
-| `gen16/scan_full` | 54.8 ms | 44.2 ms | 1.24 | 0.56 |
-| `gen16/scan_3col` | 3.30 ms | 2.40 ms | 1.38 | 0.80 |
-| `gen16/scan_filter` (1% of the rows) | 2.17 ms | 2.54 ms | 0.86 | 0.81 |
-| `tpch_lineitem/scan_full` | 1.73 ms | 2.37 ms | 0.73 | 0.60 |
-| `tpch_lineitem/scan_filter` | 0.11 ms | 0.65 ms | 0.16 | 0.19 |
-| `clickbench_hits/scan_full` | 2.57 ms | 3.50 ms | 0.73 | 0.58 |
-| `gen16/write_default` | 1.32 s | 1.07 s | 1.24 | 1.41 |
-| `gen16/write_compact` | 1.87 s | 1.46 s | 1.28 | 1.36 |
+| `gen16/open` | 69 µs | 88 µs | 0.78 | 1.24 |
+| `gen16/scan_full` | 35.5 ms | 38.9 ms | 0.91 | 0.82 |
+| `gen16/scan_3col` | 2.42 ms | 2.94 ms | 0.83 | 0.77 |
+| `gen16/scan_filter` (1% of the rows) | 1.83 ms | 2.54 ms | 0.72 | 1.17 |
+| `gen16/scan_range` (10% of the rows) | 6.06 ms | 5.03 ms | 1.20 | 1.51 |
+| `tpch_lineitem/scan_full` | 1.21 ms | 2.30 ms | 0.53 | 0.52 |
+| `tpch_lineitem/scan_filter` | 0.11 ms | 0.59 ms | 0.18 | 0.17 |
+| `clickbench_hits/scan_full` | 1.91 ms | 3.22 ms | 0.59 | 0.35 |
+| `gen16/write_default` | 0.99 s | 0.75 s | 1.31 | 1.39 |
+| `gen16/write_compact` | 1.37 s | 1.04 s | 1.32 | 1.43 |
 
-On all cores the scans are on par with Rust or faster. On one thread the large scans of
-`gen16` are still 25 to 60% behind (`scan_range` is the worst, 1.61), and the writes 25 to 40%. One run on a shared runner: read a difference
-under 10% as noise. The history of every case is `history.jsonl` on the `bench-data` branch.
+The full scans are faster than Rust's in this run, on one thread and on 4. A range of `gen16` is
+slower, by 20% on one thread and 51% on 4, and its filter is 17% slower on 4. The compressed writes
+of `gen16` are 31 to 43% behind. One run on a shared runner: read a difference under 10% as noise,
+and other processors give other ratios. The history of every case is `history.jsonl` on the
+`bench-data` branch.
 
 ### Against Parquet
 
@@ -86,9 +89,9 @@ vortex-go (`Rows`) and by parquet-go (the `bench/` module, the same run as above
 
 | Case | vortex-go | parquet-go | Faster by |
 |---|---|---|---|
-| Full scan, 16 columns | 155 ms | 1,042 ms | 6.7x |
-| 3 columns out of 16 | 17.4 ms | 317 ms | 18x |
-| Filter keeping 1% | 3.7 ms | 242 ms | 66x |
+| Full scan, 16 columns | 123 ms | 677 ms | 5.5x |
+| 3 columns out of 16 | 13.0 ms | 169 ms | 13x |
+| Filter keeping 1% | 2.4 ms | 141 ms | 59x |
 
 `govtx compare` runs the same scan on a Parquet file and on a Vortex file of the same rows. Median of 5 runs on
 10 million rows, 16 columns (the file of `make bench-parquet`), the files in the page cache, an Apple M2 Pro

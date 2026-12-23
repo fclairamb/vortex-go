@@ -39,7 +39,11 @@ run once before `-cpu` is applied, on every core, and that run counted as a run 
 decoders, all cores show the scan pipeline. Each harness reads the file from disk with a warm
 page cache (one warm-up run for Rust, the file written by the first benchmark for Go). The Rust
 scans decode every chunk to canonical arrays, like the Go scans decode every batch: a scan that
-only builds the compressed arrays would not be the same work. `mb_per_s` is the decoded size
+only builds the compressed arrays would not be the same work. They decode them in the tasks the
+scan spawns (`ScanBuilder::map`), so on every worker. Until 2026-12-23 the harness decoded them
+in the loop that receives the chunks, one after the other: its scans of `gen16` took the same time
+on 4 threads as on 1 (`scan_full` in a cloud container: 52 ms on both, now 57 and 24), so the
+ratios on several threads of the older lines of `history.jsonl` flatter vortex-go. `mb_per_s` is the decoded size
 of the values, counted by each harness its own way: compare times, not MB/s, across languages.
 
 ## Size of an archive of captured rows
