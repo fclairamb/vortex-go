@@ -157,6 +157,9 @@ integers), `patched` (patches applied on top of an inner array) and `decimal_byt
   `manifest.json`, so a release or a file missing from `.cache/` fails instead of being
   skipped. The nightly job runs it. A file that fails is copied, the smallest one, into
   `testdata/fixtures/compat/<version>/`.
+  A shape that no published fixture holds and that Python cannot write goes there too:
+  `compat/0.99.0/dict_u32.vortex` (dictionaries with u32 codes) is made by `make dictu32`
+  (`tools/dictu32`).
 - **Writer.** The same table says which encodings the writer emits.
 - **The matrix.** `go generate` writes the support matrix of the README from the table.
   CI fails when it is stale.

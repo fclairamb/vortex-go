@@ -1,0 +1,119 @@
+{
+  "columns": {
+    "mostly_false": {
+      "first": [
+        "False",
+        "False",
+        "False",
+        "False",
+        "False"
+      ],
+      "last": [
+        "False",
+        "False",
+        "False",
+        "False",
+        "False"
+      ],
+      "nulls": 166,
+      "sha256": "58145e2f8cb7208e373da2885290a020ceb0368e9b9ad7e8ae548c1cc23f86d1"
+    },
+    "mostly_null": {
+      "first": [
+        "None",
+        "None",
+        "None",
+        "None",
+        "None"
+      ],
+      "last": [
+        "None",
+        "None",
+        "None",
+        "None",
+        "None"
+      ],
+      "nulls": 29682,
+      "sha256": "c2d988e6a204e213e2352d9860a67524d22440fca95144c029f2d15cd59ced29"
+    },
+    "mostly_true": {
+      "first": [
+        "True",
+        "True",
+        "True",
+        "True",
+        "True"
+      ],
+      "last": [
+        "True",
+        "True",
+        "True",
+        "True",
+        "True"
+      ],
+      "nulls": 166,
+      "sha256": "ec856cdfa45d2890c2fbaa8f76c0475bb2979ad765c12d64b506b566ca561aac"
+    },
+    "runs": {
+      "first": [
+        "True",
+        "True",
+        "True",
+        "True",
+        "True"
+      ],
+      "last": [
+        "None",
+        "None",
+        "None",
+        "None",
+        "None"
+      ],
+      "nulls": 10000,
+      "sha256": "716b53540347b6f5b0dd00bc39d8eb10e1cf0290b17939dbc4b0ddcce236b5b1"
+    }
+  },
+  "encodings": [
+    "vortex.bool",
+    "vortex.primitive",
+    "vortex.runend",
+    "vortex.sequence",
+    "vortex.sparse",
+    "vortex.struct"
+  ],
+  "rows": 30000,
+  "schema": {
+    "fields": [
+      {
+        "dtype": {
+          "kind": "bool",
+          "nullable": true
+        },
+        "name": "runs"
+      },
+      {
+        "dtype": {
+          "kind": "bool",
+          "nullable": true
+        },
+        "name": "mostly_null"
+      },
+      {
+        "dtype": {
+          "kind": "bool",
+          "nullable": true
+        },
+        "name": "mostly_false"
+      },
+      {
+        "dtype": {
+          "kind": "bool",
+          "nullable": true
+        },
+        "name": "mostly_true"
+      }
+    ],
+    "kind": "struct",
+    "nullable": false
+  }
+}
