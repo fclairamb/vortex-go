@@ -111,7 +111,8 @@
       "automerge": false,
       "labels": [
         "automerge",
-        "autopilot"
+        "autopilot",
+        "autorelease"
       ],
       "commitMessageTopic": "the Vortex format",
       "prBodyNotes": [
