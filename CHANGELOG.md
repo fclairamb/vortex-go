@@ -5,22 +5,23 @@
 
 ### Features
 
-* Column.Dict gives the codes and the values of a dictionary column ([#146](https://github.com/fclairamb/vortex-go/issues/146)) ([31d8264](https://github.com/fclairamb/vortex-go/commit/31d8264af9443d57b2fb63aa2737019d0333592b))
-* **deps:** update the vortex format to v0.99.0 ([#144](https://github.com/fclairamb/vortex-go/issues/144)) ([0b851f9](https://github.com/fclairamb/vortex-go/commit/0b851f91eb567b1529102c96cc9f095b9206f47e))
+* `Column.Dict` gives the codes and the values of a column stored as a dictionary, so grouping or comparing strings works once per value instead of once per row (counting the rows per value over 1M strings with 1,000 distinct values: 16-18 ms → 3-4 ms); it works for every type, with a filter and on a kept batch, and `Column.Len` gives the number of values. The idea comes from [LaurieRhodes/vortex-go](https://github.com/LaurieRhodes/vortex-go) ([#146](https://github.com/fclairamb/vortex-go/issues/146)) ([31d8264](https://github.com/fclairamb/vortex-go/commit/31d8264af9443d57b2fb63aa2737019d0333592b))
+* **deps:** the library follows the Vortex format 0.99.0: its files are read, including dictionaries with `u32` codes, and the default edition stays `core 2026.08.3` ([#144](https://github.com/fclairamb/vortex-go/issues/144)) ([0b851f9](https://github.com/fclairamb/vortex-go/commit/0b851f91eb567b1529102c96cc9f095b9206f47e))
 
 
 ### Bug Fixes
 
-* **govtx:** go install compiles again, and the Rust benchmark decodes on every core ([#145](https://github.com/fclairamb/vortex-go/issues/145)) ([de28d22](https://github.com/fclairamb/vortex-go/commit/de28d222fa03d7cc23563f7209be35ab224f0a46))
+* **govtx:** `go install github.com/fclairamb/vortex-go/cmd/govtx@latest` compiles again ([#145](https://github.com/fclairamb/vortex-go/issues/145)) ([de28d22](https://github.com/fclairamb/vortex-go/commit/de28d222fa03d7cc23563f7209be35ab224f0a46))
+* **bench:** the Rust benchmark decodes its scans on every core: the earlier ratios on several threads flattered vortex-go, and the README has the new ones ([#145](https://github.com/fclairamb/vortex-go/issues/145)) ([de28d22](https://github.com/fclairamb/vortex-go/commit/de28d222fa03d7cc23563f7209be35ab224f0a46))
 
 
 ### Performance Improvements
 
-* a sample of a thousand numbers starts from 128 Pco bins, not 256 ([#136](https://github.com/fclairamb/vortex-go/issues/136)) ([f412abc](https://github.com/fclairamb/vortex-go/commit/f412abcb2c604d8b7c266d77ac04927944deee04))
-* build the dictionary of a byte column without a hash table ([#141](https://github.com/fclairamb/vortex-go/issues/141)) ([5498e0e](https://github.com/fclairamb/vortex-go/commit/5498e0e34517dd72f3ee7ca765c650392b3fa8cf))
-* compress the largest chunk of a drain first ([#140](https://github.com/fclairamb/vortex-go/issues/140)) ([bb5d6ea](https://github.com/fclairamb/vortex-go/commit/bb5d6ea260a2337d14a66c432f281a381f797ba7))
-* decode OnPair tokens in a loop that keeps its values in registers ([#139](https://github.com/fclairamb/vortex-go/issues/139)) ([dd0691e](https://github.com/fclairamb/vortex-go/commit/dd0691ec5af4fb262954714dafd3eee876772475))
-* read OnPair integers and decimals by words, not byte by byte ([#142](https://github.com/fclairamb/vortex-go/issues/142)) ([2f19244](https://github.com/fclairamb/vortex-go/commit/2f19244d1d01ad17d854f9b58364b18805eb75a7))
+* **scan:** OnPair strings are decoded faster: full scans of memory-mapped files take 15 to 22% less time on text-heavy tables (gen16, tpch_lineitem), measured on amd64 ([#139](https://github.com/fclairamb/vortex-go/issues/139)) ([dd0691e](https://github.com/fclairamb/vortex-go/commit/dd0691ec5af4fb262954714dafd3eee876772475))
+* **writer:** `Compact` writes are 6 to 13% faster (clickbench_hits -13%, tpch_lineitem -9%): the search of the Pco bins starts from 128 bins instead of 256 on small samples ([#136](https://github.com/fclairamb/vortex-go/issues/136)) ([f412abc](https://github.com/fclairamb/vortex-go/commit/f412abcb2c604d8b7c266d77ac04927944deee04))
+* **writer:** tpch_lineitem is written faster on several cores (-7% default, -11% compact): the largest waiting chunk is compressed first ([#140](https://github.com/fclairamb/vortex-go/issues/140)) ([bb5d6ea](https://github.com/fclairamb/vortex-go/commit/bb5d6ea260a2337d14a66c432f281a381f797ba7))
+* **writer:** default writes are 3 to 8% faster on tables with decimals or OnPair text (tpch_lineitem -8%), whose integers are read by words instead of byte by byte ([#142](https://github.com/fclairamb/vortex-go/issues/142)) ([2f19244](https://github.com/fclairamb/vortex-go/commit/2f19244d1d01ad17d854f9b58364b18805eb75a7))
+* **writer:** tables with uuid columns are written 3 to 6% faster (dbbat_narrow -6%): the dictionary of a byte column no longer needs a hash table ([#141](https://github.com/fclairamb/vortex-go/issues/141)) ([5498e0e](https://github.com/fclairamb/vortex-go/commit/5498e0e34517dd72f3ee7ca765c650392b3fa8cf))
 
 ## [0.4.5](https://github.com/fclairamb/vortex-go/compare/v0.4.4...v0.4.5) (2026-12-18)
 
