@@ -152,16 +152,11 @@ func histogramOfBytes(v []uint8, h []int) {
 func ByteCounts(v []uint8) (c [256]int) {
 	var t [4][256]uint32
 	i := 0
-	for ; i+8 <= len(v); i += 8 {
-		x := binary.LittleEndian.Uint64(v[i:])
-		t[0][uint8(x)]++
-		t[1][uint8(x>>8)]++
-		t[2][uint8(x>>16)]++
-		t[3][uint8(x>>24)]++
-		t[0][uint8(x>>32)]++
-		t[1][uint8(x>>40)]++
-		t[2][uint8(x>>48)]++
-		t[3][uint8(x>>56)]++
+	for ; i+4 <= len(v); i += 4 {
+		t[0][v[i]]++
+		t[1][v[i+1]]++
+		t[2][v[i+2]]++
+		t[3][v[i+3]]++
 	}
 	for _, x := range v[i:] {
 		t[0][x]++
