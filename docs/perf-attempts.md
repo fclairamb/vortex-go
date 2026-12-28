@@ -713,6 +713,42 @@ the next small writes. Any change that held less ran more collections and lost. 
 suite in the order the CI runs it, and read the live heap of `gctrace`, before believing a case
 measured alone.*
 
+## The rows between two files (2026-12-28)
+
+With the encoders in `internal/stash`, most of what a write still allocated was the buffers of its
+rows, and 10 % of `dbbat_narrow/write_default` at 1 thread was `memclr` on them. **They are in the
+same pool now**, one per kind of data, but for the nested columns and the columns of wide rows. The
+writes allocate 36 to 93 % less.
+
+Pairs of runs in turn, container of 4 cores, median of the ratios and its quartiles:
+
+| case | 4 threads | 1 thread |
+|---|---|---|
+| `dbbat_narrow/write_default` | −11 % (−18 to −9) | −12 % (−18 to −10) |
+| `dbbat_narrow/write_compact` | −16 % (−20 to −10) | −16 % (−21 to −13) |
+| `tpch_lineitem/write_default` | −3 % (−5 to 0) | −2 % (−3 to −1) |
+| `tpch_lineitem/write_compact` | −3 % (−5 to −1) | −6 % (−19 to −4) |
+| `tpch_lineitem/write_none` | −3 % (−5 to −1) | −16 % (−16 to −12) |
+| `clickbench_hits/write_compact` | −5 % (−6 to −4) | −2 % (−4 to 0) |
+| `clickbench_hits/write_none` | −21 % (−23 to −20) | −12 % (−22 to −11) |
+| `dbbat_wide`, `clickbench_hits/write_default` | nothing | nothing |
+
+The whole suite in the order of the CI, ten runs at 4 threads: `gen16/write_default` 352 → 309 ms
+(−12 %) and `gen16/write_compact` 399 → 356 ms (−11 %); `gen16/write_none` does not move. In that
+order `tpch_lineitem/write_compact` and `clickbench_hits/write_compact` came out 4 and 5 % slower,
+which the pairs do not show: see the lesson above on the goal of the collector.
+
+**A file of three rows is where it matters most.** On the CI the encoders in the stash alone made
+`dbbat_3rows` 39 to 42 % slower, 0.41 → 0.58 ms: each write still allocated 1.4 MB, of which 1.1 was
+the room for 8,192 rows of each column, and with 8 MB of live heap in place of 24 the collector ran
+275 times a second in place of 120. With the row buffers, and with the arenas of the strings (the
+bounds of the zones, the values of a dictionary) that start at 1 KiB and double instead of starting
+at 64, it allocates 0.06 to 0.19 MB, and takes 0.47 ms here where `main` takes 0.8 to 1.1.
+
+The price: after the `Close` of the million rows of `gen16`, 200 MB is held under `Default`, 298
+under `Compact` and 23 under `None`, where the encoders alone were 95 and 190; two seconds later,
+nothing.
+
 ## Where the time actually goes (profiles, 2026-11-24/25/26, M2 Pro)
 
 - `gen16/scan_range` 1 thread (1.88× against Rust locally): 47 % `pread` (kernel copy),

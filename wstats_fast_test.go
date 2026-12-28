@@ -208,7 +208,7 @@ func TestUUIDsAreCompressedWhileTheyWait(t *testing.T) {
 		nulls[i] = i%100 == 3
 	}
 	ty := UUIDType().AsNullable()
-	q := &waiting{c: newColumn(ty, false), buf: newBody(ty), comp: compress.New(compress.Default),
+	q := &waiting{c: newColumn(ty, false), rowBuffer: newBuffer(ty), comp: compress.New(compress.Default),
 		uuids: bytes.Repeat([]byte{0xff}, 16*rows)}
 	for _, tc := range []struct {
 		name  string

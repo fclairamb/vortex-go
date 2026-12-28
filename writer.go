@@ -93,8 +93,8 @@ var (
 // the caller splits them: at multiples of 8,192 rows, about 1 MiB of data a chunk. Each
 // column carries the statistics a reader uses to skip a zone, and a column of few distinct
 // values is written as a dictionary. Write copies the rows into a buffer of a few MiB a
-// column, so they reach the io.Writer when a few chunks are full, and at Close. The memory of the
-// encoders is kept for one or two seconds after Close, for the next Writer.
+// column, so they reach the io.Writer when a few chunks are full, and at Close. That buffer and the
+// memory of the encoders are kept for one or two seconds after Close, for the next Writer.
 //
 // Write and Close are not safe for concurrent use.
 type Writer struct {
@@ -480,7 +480,7 @@ func (w *Writer) Close() error {
 	w.drain()
 	w.footer()
 	w.flush()
-	releaseCompressors(w.root)
+	releaseColumns(w.root)
 	return w.err
 }
 
