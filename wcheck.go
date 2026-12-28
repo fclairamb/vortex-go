@@ -1,6 +1,7 @@
 package vortex
 
 import (
+	"encoding/binary"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -8,6 +9,7 @@ import (
 	"github.com/fclairamb/vortex-go/internal/compress"
 	"github.com/fclairamb/vortex-go/internal/edition"
 	"github.com/fclairamb/vortex-go/internal/encode"
+	"github.com/fclairamb/vortex-go/internal/unsafex"
 	"github.com/fclairamb/vortex-go/internal/variant"
 )
 
@@ -175,24 +177,44 @@ func checkBytes(path string, t Type, d Data) error {
 		return err
 	}
 	for i := range d.n {
-		if isNull(d.nulls, i) {
-			continue
-		}
-		var size int
-		var valid bool
+		var x []byte
 		if d.kind == dStr {
-			size, valid = len(d.strs[i]), t.kind != Utf8 || utf8.ValidString(d.strs[i])
+			x = unsafex.StringBytes(d.strs[i])
 		} else {
-			size, valid = len(d.bins[i]), t.kind != Utf8 || utf8.Valid(d.bins[i])
+			x = d.bins[i]
 		}
-		if t.kind == UUID && size != 16 {
-			return wcheckf(path, "row %d is %d bytes, a uuid is 16", i, size)
-		}
-		if !valid {
+		switch {
+		case t.kind == Utf8 && !isASCII(x) && !isNull(d.nulls, i) && !utf8.Valid(x):
 			return wcheckf(path, "row %d is not valid UTF-8", i)
+		case t.kind == UUID && len(x) != 16 && !isNull(d.nulls, i):
+			return wcheckf(path, "row %d is %d bytes, a uuid is 16", i, len(x))
 		}
 	}
 	return nil
+}
+
+// isASCII says whether no byte of x is over 127: it is then valid UTF-8, and most strings are. It
+// reads 8 bytes at a time, and the end of x again with the 8 bytes before it.
+func isASCII(x []byte) bool {
+	const high = 0x8080808080808080
+	n := len(x)
+	switch {
+	case n >= 8:
+		all := binary.LittleEndian.Uint64(x[n-8:])
+		for ; len(x) >= 32; x = x[32:] {
+			all |= binary.LittleEndian.Uint64(x) | binary.LittleEndian.Uint64(x[8:]) |
+				binary.LittleEndian.Uint64(x[16:]) | binary.LittleEndian.Uint64(x[24:])
+		}
+		for ; len(x) >= 8; x = x[8:] {
+			all |= binary.LittleEndian.Uint64(x)
+		}
+		return all&high == 0
+	case n >= 4:
+		return (binary.LittleEndian.Uint32(x)|binary.LittleEndian.Uint32(x[n-4:]))&(high>>32) == 0
+	case n > 0:
+		return x[0]|x[n/2]|x[n-1] < 0x80
+	}
+	return true
 }
 
 // decimalWidth is the bytes of a decimal of this precision, the narrowest that holds it.
@@ -227,11 +249,27 @@ func (d Decimal) fits(width int) bool {
 	return uint64(top) == d.w[word] && uint64(top>>63) == ext
 }
 
+// fitWord says whether all the values of v, null ones too, are held by their first width bytes, up to 8:
+// what is over them, in the 4 words of a value, is then its sign.
+func fitWord(v []Decimal, width int) bool {
+	up, bad := 64-8*width, uint64(0)
+	for i := range v {
+		x := &v[i].w
+		low := int64(x[0]) << (up & 63) >> (up & 63)
+		ext := uint64(low >> 63)
+		bad |= (uint64(low) ^ x[0]) | (x[1] ^ ext) | (x[2] ^ ext) | (x[3] ^ ext)
+	}
+	return bad == 0
+}
+
 func checkDecimals(path string, t Type, d Data) error {
 	if err := want(path, t, d, d.kind == dDec); err != nil {
 		return err
 	}
 	w := decimalWidth(t.precision)
+	if w <= 8 && fitWord(d.decs, w) {
+		return nil
+	}
 	for i, v := range d.decs {
 		if !isNull(d.nulls, i) && !v.fits(w) {
 			return wcheckf(path, "row %d does not fit the %d bytes of a decimal of precision %d", i, w, t.precision)

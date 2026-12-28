@@ -3,6 +3,7 @@ package vortex
 import (
 	"bytes"
 	"math"
+	"math/big"
 	"reflect"
 	"runtime"
 	"slices"
@@ -338,6 +339,94 @@ func TestDecimalFits(t *testing.T) {
 			}
 			if got := d.fits(width); got != want {
 				t.Fatalf("%x on %d bytes: fits %v, want %v", d.w, width, got, want)
+			}
+		}
+	}
+}
+
+// TestScanBytes checks the smallest and the largest string, and the ones of booleans, against the
+// general comparison of two rows: strings that share their first bytes, or have zeroes at their end.
+func TestScanBytes(t *testing.T) {
+	rng := newRand(11)
+	str, boolean := newRanger(BinaryType()), newRanger(BoolType())
+	for round := range 4000 {
+		n := 1 + rng.IntN(12)
+		b, flags := &body{kind: dBytes, n: n}, &body{kind: dBool, n: n}
+		if round%2 == 1 {
+			b.nulls = make([]bool, n)
+			flags.nulls = b.nulls
+		}
+		share := rng.IntN(20)
+		for i := range n {
+			v := append(bytes.Repeat([]byte{'x'}, share), make([]byte, rng.IntN(4))...)
+			if len(v) > 0 && rng.IntN(2) == 0 {
+				v[len(v)-1] = byte(rng.IntN(3)) * 100
+			}
+			b.bins, flags.bools = append(b.bins, v), append(flags.bools, rng.IntN(5) == 0)
+			if b.nulls != nil {
+				b.nulls[i] = rng.IntN(3) == 0
+			}
+		}
+		for _, c := range []struct {
+			r *ranger
+			b *body
+		}{{&str, b}, {&boolean, flags}} {
+			wmin, wmax := -1, -1
+			for i := range n {
+				if isNull(c.b.nulls, i) {
+					continue
+				}
+				if wmin < 0 || c.r.order(c.b, i, wmin) < 0 {
+					wmin = i
+				}
+				if wmax < 0 || c.r.order(c.b, i, wmax) > 0 {
+					wmax = i
+				}
+			}
+			if imin, imax, _ := c.r.scan(c.b, 0, n); imin != wmin || imax != wmax {
+				t.Fatalf("%q, %v, nulls %v: min %d, max %d, want %d, %d",
+					b.bins, flags.bools, b.nulls, imin, imax, wmin, wmax)
+			}
+		}
+	}
+}
+
+// TestIsASCII puts a byte over 127 at every place of strings of every length.
+func TestIsASCII(t *testing.T) {
+	for n := range 80 {
+		v := bytes.Repeat([]byte{0x7f}, n)
+		if !isASCII(v) {
+			t.Fatalf("%d bytes are ASCII", n)
+		}
+		for i := range v {
+			v[i] = 0x80
+			if isASCII(v) {
+				t.Fatalf("byte %d of %d is not ASCII", i, n)
+			}
+			v[i] = 0x7f
+		}
+	}
+}
+
+// TestFitWord compares the check of all the decimals at once with the one of each.
+func TestFitWord(t *testing.T) {
+	for _, width := range []int{1, 2, 4, 8} {
+		top := new(big.Int).Lsh(big.NewInt(1), uint(8*width-1))
+		for _, by := range []int64{-2, -1, 0, 1} {
+			for _, sign := range []int64{-1, 1} {
+				for _, add := range []uint{0, 64, 128, 192} { // a bit of each word
+					x := new(big.Int).Add(new(big.Int).Mul(top, big.NewInt(sign)), big.NewInt(by))
+					if add > 0 {
+						x.Add(x, new(big.Int).Lsh(big.NewInt(1), add))
+					}
+					d, err := DecimalFromBig(x)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if got := fitWord([]Decimal{{}, d}, width); got != d.fits(width) {
+						t.Errorf("%s in %d bytes: %v", x, width, got)
+					}
+				}
 			}
 		}
 	}
