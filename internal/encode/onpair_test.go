@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"math/rand/v2"
+	"slices"
 	"testing"
 
 	"github.com/fclairamb/vortex-go/internal/unsafex"
@@ -255,4 +256,51 @@ func TestNarrowOnPair(t *testing.T) {
 	n = OnPairBytes(e, make([][]byte, 2), all)
 	NarrowOnPair(e, n)
 	checkStrings(t, n, make([][]byte, 2), all)
+}
+
+// TestOnPairLongest compares the codes with the longest tokens that a search of the whole
+// dictionary finds, and the ranks with the order of the tokens. The strings are of few values,
+// zero one of them: a token is then often the start of another, or the same with zeros after it.
+func TestOnPairLongest(t *testing.T) {
+	rng := rand.New(rand.NewPCG(26, 27))
+	for _, values := range []int{1, 2, 4, 40} {
+		vals := make([][]byte, 700)
+		total := 0
+		for i := range vals {
+			vals[i] = make([]byte, rng.IntN(60))
+			for j := range vals[i] {
+				vals[i][j] = byte(rng.IntN(values))
+			}
+			total += len(vals[i])
+		}
+		s := New().onPairState()
+		s.train(vals, nil, total, onPairFraction)
+		s.parse(vals, nil)
+		ids := map[string]uint16{}
+		for r, id := range s.perm[:s.n] {
+			if r > 0 && bytes.Compare(s.token(int(s.perm[r-1])), s.token(int(id))) >= 0 {
+				t.Fatalf("%d values: the token of rank %d is not after the one before", values, r)
+			}
+			ids[string(s.token(int(id)))] = uint16(r)
+		}
+		var want []uint16
+		for i, v := range vals {
+			for len(v) > 0 {
+				l := min(len(v), onPairMaxToken)
+				for ; ; l-- {
+					if r, ok := ids[string(v[:l])]; ok {
+						want = append(want, r)
+						break
+					}
+				}
+				v = v[l:]
+			}
+			if s.ends32[i] != len(want) {
+				t.Fatalf("%d values: string %d ends at the code %d, want %d", values, i, s.ends32[i], len(want))
+			}
+		}
+		if !slices.Equal(s.codes, want) {
+			t.Fatalf("%d values: the codes are not the longest tokens", values)
+		}
+	}
 }

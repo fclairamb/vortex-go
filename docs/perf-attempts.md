@@ -298,6 +298,9 @@ tables the first candidate is the token for 79% of the positions of that file, a
 tables by the first 2, 3, 4, 6, 8 and 12 bytes for 92% (simulated with maps, not written):
 three more loads a token for about 10% of the parse, 2% of the write.
 
+*Later: one table for all the starts, and one more start, paid 21% of the parse, see [the
+cycles of a token](#the-cycles-of-a-token-2026-12-28).*
+
 ### 14. Four small ideas around the writes and the scans (2026-12-22)
 
 In a cloud container so noisy that the same binary swung by 20 to 50%: what is compared is the
@@ -590,6 +593,47 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    and the three-operand forms in the bit-unpacking and the shifts. It is the user's build
    flag, not ours, but if it gives 5 % on the scans it belongs in the README next to
    `OpenMapped`.
+
+## The cycles of a token (2026-12-28)
+
+The OnPair encoder is 45 % of `dbbat_wide/write_default` and 25 % of `gen16`. The chunks that these
+writes give it were dumped to files, 279 of them, and it was timed on six of them **in processor
+cycles**: a chain of 20,000 multiplications, 60,000 cycles whatever the frequency, is timed just
+before and just after. The frequency of the container changes by 20 % from a second to the next,
+and with this three runs agree to 1 %. The crate (0.4.1), called on the same files:
+
+| cycles | parse, a token: before | after | the crate | the crate, no AVX-512 | training: before | after | the crate |
+|---|---|---|---|---|---|---|---|
+| JSON (`dbbat_wide`) | 75 | 60 | 42 | 97 | 6.3 M | 4.1 M | 7.0 M |
+| its sample | 67 | 50 | 31 | 76 | 0.92 M | 0.51 M | 1.4 M |
+| `dbbat_narrow` | 51 | 48 | 49 | 106 | 2.7 M | 2.2 M | 3.6 M |
+| comments of `tpch_lineitem` | 109 | 78 | 43 | 53 | 5.9 M | 3.9 M | 6.1 M |
+| `gen16` | 71 | 56 | 46 | 53 | 8.0 M | 6.7 M | 8.2 M |
+| `clickbench_hits` | 73 | 54 | 37 | 46 | 2.4 M | 1.7 M | 3.2 M |
+
+What a token costs, on the JSON: 12 cycles for the guess of its length and 18 to look it up, when
+the positions and the lengths are known; 35 when each position waits for the length before it;
+and 40 more for the wrong guesses, **about 60 cycles each**, because the processor learns that a
+guess is wrong at the end of four loads that wait for each other. So:
+
+- **The guess is right more often**: the tokens of 3 bytes have their own start, instead of the
+  first 2 bytes, and the ones of 12 to 16 theirs, instead of the first 8. Right first: 60 → 80 %
+  on the JSON, 69 → 92 % on `gen16`.
+- **A token is nearly always in its first slot**: twice the slots, 64 KB.
+- **The end of a string is read once**, as two words that are shifted, and not byte by byte: 80 %
+  of the tokens of `gen16` are in the last 16 bytes of a string.
+- **The training** sorted the tokens by comparing their bytes, 39 % of its time: it sorts numbers
+  of 6 bytes of each. And the counts of the pairs are in 4 bytes, in a table made for the sample.
+
+The bytes are the same on the 279 chunks. What did not pay:
+
+- **Eight tables**, for a guess that is right 95 % of the time: 175 instructions a token, slower
+  than the five.
+- **Tags**, four slots read at once: no gain on twice the slots.
+- **The strings copied end to end** in a buffer, to read 16 bytes past the end of each: 8 cycles
+  a token slower, of which the copy itself is half.
+- **The search of the crate**, a sorted dictionary and no guess: it is what its AVX-512 makes
+  fast, and without it the crate is slower than ours on three of the six.
 
 ## The writes on linux/amd64 (2026-12-17)
 
