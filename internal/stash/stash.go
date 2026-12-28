@@ -17,9 +17,10 @@ type Pool[T any] struct {
 	// New makes the value of a Get that finds none.
 	New func() T
 
-	timer *time.Timer // the next sweep, nil when the pool is empty
+	timer *time.Timer // the next sweep, nil before the first Put
 	free  []T         // the last one is the last one given back
 	spare int         // the fewest values that were free since the last sweep: none of them was needed
+	armed bool        // a sweep will come
 	mu    sync.Mutex
 }
 
@@ -52,23 +53,27 @@ func (p *Pool[T]) Put(x T) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	p.free = append(p.free, x)
+	if p.armed {
+		return
+	}
+	p.armed, p.spare = true, 0
 	if p.timer == nil {
-		p.spare = 0
 		p.timer = time.AfterFunc(Idle, p.sweep)
+	} else {
+		p.timer.Reset(Idle)
 	}
 }
 
 // sweep drops the values that nothing needed since the last sweep. There is another one later as
-// long as the pool holds some.
+// long as the pool holds some. The timer and the list stay: when the values are all in use at the time
+// of a sweep, giving them back allocates nothing.
 func (p *Pool[T]) sweep() {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	n := copy(p.free, p.free[p.spare:])
 	clear(p.free[n:])
 	p.free, p.spare = p.free[:n], n
-	if n == 0 {
-		p.free, p.timer = nil, nil
-		return
+	if p.armed = n > 0; p.armed {
+		p.timer.Reset(Idle)
 	}
-	p.timer.Reset(Idle)
 }

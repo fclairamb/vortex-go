@@ -14,7 +14,7 @@ func TestPool(t *testing.T) {
 		held := func() (free []int, armed bool) {
 			p.mu.Lock()
 			defer p.mu.Unlock()
-			return slices.Clone(p.free), p.timer != nil
+			return slices.Clone(p.free), p.armed
 		}
 		if a, b := p.Get(), p.Get(); a != 1 || b != 2 {
 			t.Fatalf("the first values are %d and %d", a, b)
@@ -46,7 +46,7 @@ func TestPool(t *testing.T) {
 			t.Fatalf("%v are left, want the two values that were used", free)
 		}
 
-		// nothing uses them: they go, and the timer with them
+		// nothing uses them: they go, and no sweep comes any more
 		time.Sleep(2 * Idle)
 		synctest.Wait()
 		if free, armed := held(); len(free) != 0 || armed {
@@ -55,7 +55,14 @@ func TestPool(t *testing.T) {
 		if x := p.Get(); x != 3 {
 			t.Errorf("Get returned %d from an empty pool", x)
 		}
-		p.Put(3) // the pool starts again
+		p.Put(3) // the pool starts again, with the memory it had
+		if n := testing.AllocsPerRun(1, func() {
+			x := p.Get()
+			time.Sleep(3 * Idle) // the value is in use when the sweep comes
+			p.Put(x)
+		}); n != 0 {
+			t.Errorf("a value in use at the time of a sweep costs %v allocations", n)
+		}
 		time.Sleep(2 * Idle)
 		synctest.Wait()
 		if free, armed := held(); len(free) != 0 || armed {
