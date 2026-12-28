@@ -207,6 +207,9 @@ func grow[T any](s []T, n int) []T {
 // Numbers are compared by their bits.
 func Dict[T Number](e *Encoder, v []T, nulls []bool) *Node {
 	k := keys{raw: unsafex.Bytes(v), w: unsafex.Size[T](), kind: keyNumbers}
+	if k.w == 1 && nulls == nil {
+		return e.dictOfBytes(k.raw)
+	}
 	distinct, nullCode := e.classify(&k, len(v), nulls)
 	defer e.done()
 	vals := e.alloc(distinct * k.w)
@@ -215,7 +218,31 @@ func Dict[T Number](e *Encoder, v []T, nulls []bool) *Node {
 			k.copyTo(vals[c*k.w:], int(e.dt.first[c]))
 		}
 	}
-	return e.dictNode(len(v), distinct, e.leaf(vals, k.w, e.nullAt(distinct, nullCode), distinct))
+	return e.dictNode(e.dictCodes(len(v), distinct), distinct, e.leaf(vals, k.w, e.nullAt(distinct, nullCode), distinct))
+}
+
+// dictOfBytes is Dict for bytes with no null. Which ones there are is known first: the rows are
+// looked at in order until all have a code, a few hundreds rows, and the others only need a table.
+func (e *Encoder) dictOfBytes(v []byte) *Node {
+	seen := SeenBytes(v)
+	distinct := 0
+	for _, s := range seen {
+		if s {
+			distinct++
+		}
+	}
+	vals, codes := e.allocDirty(distinct), e.allocDirty(len(v))
+	var code [256]uint8
+	for i, c := 0, 0; c < distinct; i++ {
+		if x := v[i]; seen[x] {
+			seen[x], code[x], vals[c] = false, uint8(c), x
+			c++
+		}
+	}
+	for i, x := range v {
+		codes[i] = code[x]
+	}
+	return e.dictNode(codes, distinct, e.leaf(vals, 1, nil, distinct))
 }
 
 // DictBytes is Dict for byte slices: the values are a varbinview.
@@ -269,21 +296,28 @@ func (e *Encoder) dictVarBin(k *keys, rows int, nulls []bool) *Node {
 	vals.add(data, 1) // an empty buffer when no string is long
 	vals.add(views, 16)
 	vals.kid(e.validity(e.nullAt(distinct, nullCode), distinct, distinct))
-	return e.dictNode(rows, distinct, vals)
+	return e.dictNode(e.dictCodes(rows, distinct), distinct, vals)
 }
 
-// dictNode is the node of the dictionary of the codes in e.dt.codes and the values node.
-func (e *Encoder) dictNode(rows, distinct int, vals *Node) *Node {
-	ptype, w := narrow(uint64(max(distinct-1, 0)))
+// dictCodes is the codes in e.dt.codes, in the smallest type for distinct values.
+func (e *Encoder) dictCodes(rows, distinct int) []byte {
+	_, w := narrow(uint64(max(distinct-1, 0)))
 	codes := e.allocDirty(rows * w)
 	storeWords(codes, e.dt.codes[:rows], 8*w)
+	return codes
+}
+
+// dictNode is the node of the dictionary of the values node, and of its codes in the smallest type
+// for distinct values.
+func (e *Encoder) dictNode(codes []byte, distinct int, vals *Node) *Node {
+	ptype, w := narrow(uint64(max(distinct-1, 0)))
 	n := e.node(IDDict)
 	e.tmp = putUint(e.tmp[:0], 1, uint64(distinct))
 	e.tmp = putUint(e.tmp, 2, uint64(ptype))
 	e.tmp = protowire.AppendUint(e.tmp, 3, 0)
 	e.tmp = protowire.AppendUint(e.tmp, 4, 1)
 	n.Meta = e.keep(e.tmp)
-	n.kid(e.leaf(codes, w, nil, rows))
+	n.kid(e.leaf(codes, w, nil, len(codes)/w))
 	n.kid(vals)
 	return n
 }

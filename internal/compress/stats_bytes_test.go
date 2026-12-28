@@ -43,3 +43,25 @@ func TestStatsOfBytes(t *testing.T) {
 		}
 	}
 }
+
+// TestLongRuns checks the runs around the threshold and around the rows of a step, with no null
+// against the count of all of them, and with a validity that marks none null.
+func TestLongRuns(t *testing.T) {
+	for n := 1; n < 1100; n += 1 + n/40 {
+		for each := 1; each <= 6; each++ {
+			ints, floats, runs := make([]int32, n), make([]float64, n), 1
+			for i := range ints {
+				ints[i], floats[i] = int32(i/each), float64(i/each)
+				if i > 0 && ints[i] != ints[i-1] {
+					runs++
+				}
+			}
+			want := n >= runThreshold*runs
+			with := statsOfInts(ints, make([]bool, n)).long
+			long, valid := runsOf(floats, make([]bool, n))
+			if longRuns(ints) != want || longRuns(floats) != want || with != want || long != want || valid != n {
+				t.Fatalf("%d rows, runs of %d: want %v", n, each, want)
+			}
+		}
+	}
+}
