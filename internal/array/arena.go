@@ -187,6 +187,65 @@ func takeSmall[T any](free *[][]T, n int) []T {
 	return nil
 }
 
+// Trim gives back the buffers of the arena that the rows of a, decoded in it from the segment
+// seg, are not read from: the codes, the offsets and the like that its decoding made. The next
+// decode then works in memory that is still in the cache. It reports whether the rows of a are
+// read from seg.
+func (a *Arena) Trim(of *Array, seg []byte) bool {
+	var few [8]unsafex.Span
+	refs, ok := of.memory(few[:0])
+	if !ok {
+		return true
+	}
+	read := func(s unsafex.Span) bool { return slices.ContainsFunc(refs, s.Overlaps) }
+	if a != nil {
+		p := a.pool
+		p.mu.Lock()
+		a.bytes = trim(a.bytes, &p.bytes, read)
+		a.ints = trim(a.ints, &p.ints, read)
+		p.mu.Unlock()
+	}
+	return read(unsafex.SpanOf(seg))
+}
+
+// trim moves the buffers of an arena that are not read to the free ones of its pool, and returns
+// the others. The small ones stay with the arena.
+func trim[T any](bufs [][]T, free *[classes][][]T, read func(unsafex.Span) bool) [][]T {
+	return slices.DeleteFunc(bufs, func(b []T) bool {
+		if cap(b) < minPooled || read(unsafex.SpanOf(b[:cap(b)])) {
+			return false
+		}
+		c, _ := class(cap(b))
+		free[c] = append(free[c], b)
+		return true
+	})
+}
+
+// memory appends to refs the memory that the rows of a are read from. It is not ok for an array
+// whose rows are elsewhere too: a Variant, the rows of a dictionary, and an array that was
+// skipped.
+func (a *Array) memory(refs []unsafex.Span) (_ []unsafex.Span, ok bool) {
+	if a.Var != nil || a.Dict != nil || a.Skipped != nil {
+		return nil, false
+	}
+	refs = append(refs, unsafex.SpanOf(a.Data), unsafex.SpanOf(a.Bits.Bytes),
+		unsafex.SpanOf(a.Starts), unsafex.SpanOf(a.Ends))
+	if a.Validity != nil {
+		refs = append(refs, unsafex.SpanOf(a.Validity.Bytes))
+	}
+	ok = true
+	if a.Elems != nil {
+		refs, ok = a.Elems.memory(refs)
+	}
+	for _, f := range a.Fields {
+		if !ok {
+			break
+		}
+		refs, ok = f.memory(refs)
+	}
+	return refs, ok
+}
+
 // Release gives the buffers of the arena back: the arrays made in it must not be read any
 // more. The arena is empty, and can be used again.
 func (a *Arena) Release() {

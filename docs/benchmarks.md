@@ -284,6 +284,9 @@ What the reader does to stay close to the reference, so that a change does not u
   codes of the strings that it touches, by the decoders of a whole segment, ahead of the scan;
   a local file is read the same way, the bytes of these blocks and codes only, when that
   leaves at least 64 KiB of a segment unread;
+- the buffer a segment was read into, and the ones its decoding worked in, go back to their pool as
+  soon as it is decoded when its rows are not read from them: the next segment works in memory
+  that is still in the cache;
 - the rows path of a segment, the one a filter that keeps few rows reads them through,
   opens its nodes once and gives its arrays from a slab the context keeps: a segment
   decoded batch after batch allocates no node and no array once it is running. The

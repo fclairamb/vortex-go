@@ -769,6 +769,31 @@ The two changes together: `gen16/scan_range` takes 0.44 times what it took at 1 
 A test decodes every array of the tests of `internal/array` from a segment filled with another
 byte until its decoding asks for the real ones, then makes each of these reads fail.
 
+## The memory between two segments (2026-12-28)
+
+A scan of 16 columns has up to 32 segments decoded ahead. Each held, until the scan was done with
+its rows, the buffer it was read into (1 MB) and every buffer of its arena: the codes, the offsets and
+the lengths of the strings, the two halves of the ALP-RD floats. The next segment was read and decoded
+in other memory, long out of the cache.
+
+`Arena.Trim` gives them back as soon as the segment is decoded. It looks for the memory that the decoded
+array reads, by address, so no decoder has to say what it keeps; plain numbers and
+bitmaps are read where the segment is, and keep it. And the pool of the reads hands out the last buffer
+given back, not the oldest.
+
+Pairs in turn, container, medians:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/scan_full` | 69 → 55 ms (−21 %) | 16.9 → 14.8 ms (−13 %) |
+| `gen16/scan_full`, mapped | 54 → 46 ms (−15 %) | 24.8 → 22.0 ms (−7 %) |
+| `gen16/scan_range` | 6.2 → 5.7 ms (−14 %) | |
+| `gen16/scan_3col`, `scan_filter`, the two small files | no direction | no direction |
+
+One after the other at 1 thread: the arenas −3 %, the buffers of the reads −6 %, the order of the pool −7 %.
+A test decodes every array of the tests of `internal/array`, fills what `Trim` gave back with
+other bytes, and compares; another fails when `Array` has a field that `Array.memory` does not know.
+
 ## The cores of a small write (2026-12-17)
 
 On the CI table of that day (`bf77eeb`), the worst ratio was `tpch_lineitem/write_compact`

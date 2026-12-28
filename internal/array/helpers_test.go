@@ -184,7 +184,38 @@ func mustDecode(t *testing.T, seg []byte, dt DType, rows int) *Array {
 	}
 	sameAsRows(t, seg, dt, rows, a)
 	sameAsRanges(t, seg, dt, rows, a)
+	sameWhenTrimmed(t, seg, dt, rows, a)
 	return a
+}
+
+// sameWhenTrimmed checks that the rows of an array are not read from what Trim gives back: the
+// buffers it returns to the pool, and the segment when it says so, are filled with other bytes.
+func sameWhenTrimmed(t *testing.T, seg []byte, dt DType, rows int, want *Array) {
+	t.Helper()
+	p := new(Pool)
+	ar, buf := p.NewArena(), bytes.Clone(seg)
+	got, err := Decode(buf, specs, dt, rows, Options{Arena: ar})
+	if err != nil {
+		t.Fatalf("in an arena: %v", err)
+	}
+	if !ar.Trim(got, buf) {
+		for i := range buf {
+			buf[i] = 0xa5
+		}
+	}
+	for c := range p.bytes {
+		for _, b := range p.bytes[c] {
+			for i := range b {
+				b[i] = 0xa5
+			}
+		}
+		for _, b := range p.ints[c] {
+			for i := range b {
+				b[i] = -1 << 40
+			}
+		}
+	}
+	sameArray(t, "trimmed", got, want)
 }
 
 // sameAsRanges checks, for an array that Decode decoded as all, that the decoding of a range of

@@ -2,6 +2,8 @@ package array
 
 import (
 	"math"
+	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/fclairamb/vortex-go/internal/unsafex"
@@ -142,6 +144,56 @@ func TestTakeFixed(t *testing.T) {
 		want := append(append(append([]byte(nil), data[2*w:]...), make([]byte, w)...), data[:w]...)
 		if string(got) != string(want) {
 			t.Fatalf("%d bytes: %v, want %v", w, got, want)
+		}
+	}
+}
+
+// TestTrim checks what an arena gives back of a decode, and that the array says where all its
+// rows are read from: a field that holds memory and that Array.memory does not know would have
+// its buffer given to the next decode.
+func TestTrim(t *testing.T) {
+	p := new(Pool)
+	ar := p.NewArena()
+	seg := make([]byte, 4096)
+	data, work, small := ar.Bytes(1000, false), ar.Bytes(3000, false), ar.Bytes(10, false)
+	starts, offs := ar.Ints(1000, false), ar.Ints(2000, false)
+	bits := make([]byte, 100)
+	a := &Array{Type: DType{Kind: Utf8}, Data: data[10:20], Starts: starts[:5], Ends: starts[5:10], Validity: &Bitmap{Bytes: bits}}
+	if ar.Trim(a, seg) {
+		t.Error("the segment is read")
+	}
+	if got := ar.Bytes(3000, false); &got[0] != &work[0] {
+		t.Error("the bytes of the decode are not given back")
+	}
+	if got := ar.Ints(2000, false); &got[0] != &offs[0] {
+		t.Error("the ints of the decode are not given back")
+	}
+	if got := ar.Bytes(1000, false); &got[0] == &data[0] {
+		t.Error("the bytes of the rows are given back")
+	}
+	if got := ar.Ints(1000, false); &got[0] == &starts[0] {
+		t.Error("the ranges of the rows are given back")
+	}
+	if got := ar.Bytes(10, false); &got[0] == &small[0] {
+		t.Error("a small buffer is given back before the release")
+	}
+	list := &Array{Type: DType{Kind: List}, Elems: &Array{Data: seg[8:16]}}
+	other := &Array{Type: DType{Kind: Variant}, Var: new(VariantData)}
+	for what, a := range map[string]*Array{
+		"data": {Data: seg[1:2]}, "bits": {Bits: Bitmap{Bytes: seg[4095:]}}, "validity": {Validity: &Bitmap{Bytes: seg}},
+		"elements": list, "fields": {Fields: []*Array{{Data: bits}, list}}, "variant": other,
+		"field of an unknown place": {Fields: []*Array{other, {Data: bits}}}, "dictionary": {Dict: new(Dict)},
+	} {
+		if !ar.Trim(a, seg) || !(*Arena)(nil).Trim(a, seg) {
+			t.Errorf("%s: the segment is not read", what)
+		}
+	}
+	known := []string{"Skipped", "Validity", "Elems", "Var", "Dict", "Data", "Starts", "Ends", "Fields", "Codes", "Picks", "Bits", "vbits",
+		"Type", "Width", "Len", "VOff", "fresh", "bound"}
+	for i := range reflect.TypeFor[Array]().NumField() {
+		f := reflect.TypeFor[Array]().Field(i)
+		if !slices.Contains(known, f.Name) {
+			t.Errorf("does Array.memory have to know the field %s?", f.Name)
 		}
 	}
 }
