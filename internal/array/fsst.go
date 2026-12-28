@@ -92,7 +92,7 @@ func (n *Node) fsstCurrent(t DType, m *message, lp PType, tbl *symbolTable, rows
 	if c := n.NumChildren(); c != 2 && c != 3 {
 		return nil, fmt.Errorf("expected 2 or 3 children, got %d", c)
 	}
-	codes, err := n.Buffer(2)
+	codes, err := n.view(2)
 	if err != nil {
 		return nil, err
 	}
@@ -119,6 +119,9 @@ func (n *Node) fsstCurrent(t DType, m *message, lp PType, tbl *symbolTable, rows
 		if a.Validity, err = n.validityPart(2, rows); err != nil {
 			return nil, err
 		}
+	}
+	if err := n.load(2, first, last); err != nil {
+		return nil, err
 	}
 	a.Data = ar.Bytes(total, false)
 	// The codes of the rows follow each other: they are decoded in one pass, and the rows

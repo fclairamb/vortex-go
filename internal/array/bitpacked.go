@@ -20,18 +20,18 @@ func (n *Node) bitPackedPlus(t DType, rows int, ref uint64, add bool) (*Array, e
 		return nil, err
 	}
 	width := t.PType.Width()
-	a := &Array{Type: t, Len: n.cnt, Data: n.ctx.opt.Arena.Bytes(n.cnt*width, false), fresh: true}
-	if a.Validity = m.valid; m.valid != nil {
-		a.vbits = m.valid.Slice(n.lo)
-		a.Validity = &a.vbits
-	}
+	a := &Array{Type: t, Len: n.cnt, Data: n.ctx.opt.Arena.Bytes(n.cnt*width, false), fresh: true, Validity: m.valid}
 	fused := add && m.patches == nil && m.w < 8*width
 	var in uint64
 	if fused {
 		in = ref
 	}
 	at := n.lo + m.off // the blocks before the one of the first row are left as they are
-	unpackWidth(width, a.Data, m.packed[at/blockSize*128*m.w:], m.w, at%blockSize, n.cnt, in)
+	first, last := at/blockSize*128*m.w, (at+n.cnt+blockSize-1)/blockSize*128*m.w
+	if err := n.load(0, first, last); err != nil {
+		return nil, err
+	}
+	unpackWidth(width, a.Data, m.packed[first:], m.w, at%blockSize, n.cnt, in)
 	if m.patches != nil {
 		m.patches.within(n.lo, n.cnt)
 		if err := m.patches.apply(a.Data, width); err != nil {
@@ -97,7 +97,7 @@ func (n *Node) packedBlocks(w, off, rows int) ([]byte, error) {
 	if n.NumBuffers() != 1 {
 		return nil, fmt.Errorf("expected 1 buffer, got %d", n.NumBuffers())
 	}
-	packed, err := n.Buffer(0)
+	packed, err := n.view(0)
 	if err != nil {
 		return nil, err
 	}
@@ -109,13 +109,14 @@ func (n *Node) packedBlocks(w, off, rows int) ([]byte, error) {
 	return packed, nil
 }
 
-// validityFrom reads the validity, which is child i if the node has one more than i.
+// validityFrom reads the validity of the rows that the node is decoded for, which is child i if
+// the node has one more than i.
 func (n *Node) validityFrom(i, rows int) (*Bitmap, error) {
 	switch c := n.NumChildren(); c {
 	case i:
 		return nil, nil
 	case i + 1:
-		return n.Validity(i, rows)
+		return n.validityPart(i, rows)
 	default:
 		return nil, fmt.Errorf("expected %d or %d children, got %d", i, i+1, c)
 	}

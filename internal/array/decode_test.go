@@ -162,3 +162,23 @@ func TestRootEncoding(t *testing.T) {
 		}
 	}
 }
+
+// TestDecodeLongTree checks an array whose flatbuffer is longer than the first read of the end
+// of its segment: mustDecode reads it in parts too.
+func TestDecodeLongTree(t *testing.T) {
+	kids, offs := []fbtest.Tab{node(ePrim, nil, []uint16{0})}, []uint64{0}
+	bufs := []buf{{}}
+	for i := range 60 {
+		kids = append(kids, node(ePrim, nil, []uint16{uint16(i + 1)}))
+		offs = append(offs, uint64(2*i+2))
+		bufs = append(bufs, buf{data: le32(int32(i), -int32(i))})
+	}
+	bufs[0].data = le64(offs...)
+	seg := segment(node(eChunked, nil, nil, kids...), bufs...)
+	if n := TailLen(seg[len(seg)-4:]); n <= tailRead {
+		t.Fatalf("the tree has %d bytes, want more than %d", n, tailRead)
+	}
+	if a := mustDecode(t, seg, DType{Kind: Prim, PType: I32}, 120); a.Len != 120 {
+		t.Fatalf("%d rows, want 120", a.Len)
+	}
+}

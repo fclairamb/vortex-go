@@ -41,7 +41,8 @@ type Rows struct {
 }
 
 // OpenRows reads the tree of the serialized array of seg, like Decode does, and decodes
-// nothing: Decode does, for the rows it is given.
+// nothing: Decode does, for the rows it is given. seg holds all its bytes: there is no
+// Options.Fetch.
 func OpenRows(seg []byte, specs []string, opt Options) (*Rows, error) {
 	ctx, root, err := open(seg, specs, opt)
 	if err != nil {
