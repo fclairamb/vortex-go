@@ -320,7 +320,7 @@ profiles of each binary taken in turn.
 - **`GOAMD64=v3`** (lead 8 below): the scans of `gen16` and of `tpch_lineitem` have no direction
   against the same code built for v1. Nothing to tell the users.
 
-### 15. Four ideas around the scans (2026-12-28)
+### 15. Five ideas around the scans (2026-12-28)
 
 Pairs in turn, container.
 
@@ -339,6 +339,13 @@ Pairs in turn, container.
 - **To hand the segments of one read out to the threads that are free**, in place of smaller reads:
   `tpch_lineitem/scan_full` −9 % where the smaller reads gain 19 %, `gen16/scan_range` mapped +38 %
   against no merging.
+- **To give the memory of a decode back as soon as it ends** (#157), not when the scan is done with
+  the rows: the next segment then works in memory that is still in the cache. `Arena.Trim` found by
+  address the buffers that the rows are not read from. With 32 segments decoded ahead,
+  `gen16/scan_full` took 21 % less at 1 thread and 13 % less at 4 (8 to 9 % on the CI). With
+  [fewer segments ahead](#the-segments-decoded-ahead-2026-12-28) there is nothing left to gain: +2 %
+  and −3 %, `clickbench_hits/scan_full` −6 %, `gen16/scan_range` mapped +6 %. Both keep a segment from
+  leaving the cache, and the shorter read-ahead does it with fewer lines.
 
 ## Candidates of 2026-11-26, measured, waiting for a PR
 
