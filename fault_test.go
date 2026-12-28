@@ -415,7 +415,7 @@ func TestLoaderWaitsForTheConsumer(t *testing.T) {
 }
 
 // TestReadAhead checks how far ahead a scan of 3 columns goes: two rows of its chunks, except on
-// one core, where only a remote reader is worth it. And the segments of a mapped file are not
+// one core, where only a remote reader is worth it. And the large segments of a mapped file are not
 // merged: it has no read to save.
 func TestReadAhead(t *testing.T) {
 	path := writeSelFile(t, None)

@@ -826,8 +826,10 @@ up to 1 MiB, whose segments it decoded one after the other. Three rules changed:
 - **On one core, two segments ahead.** Nothing runs beside the scan, so a segment decoded 30 segments
   before its rows are read has only left the cache since. A reader that is not local keeps two rows of
   chunks: there the reads are what is waited for.
-- **A mapped file merges nothing.** It has no read to save, and a merged extent of 1 MiB is one
-  worker busy with the segments of several columns while the scan waits for the last of them.
+- **A mapped file merges up to 64 KiB.** It has no read to save, and a merged extent of 1 MiB is one
+  worker busy with the segments of several columns while the scan waits for the last of them. To merge
+  nothing is as fast on `gen16`, and 5 % slower on `clickbench_hits`, whose small segments then take a
+  goroutine each: the CI showed it.
 - **A local file merges up to 256 KiB**, not 1 MiB, for the same reason. 64, 128, 256 and 512 KiB gave
   −20, −19, −22 and −17 % on `tpch_lineitem/scan_full`.
 

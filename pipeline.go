@@ -22,6 +22,7 @@ const (
 	localMaxRead = 256 << 10
 	remoteGap    = 1 << 20
 	remoteMax    = 16 << 20
+	mappedMax    = 64 << 10 // of a mapped file, which has no read to save: only small segments go together
 )
 
 // mergeLimits are the gap and the largest merged read for r.
@@ -249,6 +250,9 @@ func newLoader(ctx context.Context, f *File, p *scanPlan, workers int) *loader {
 		u.ld, u.idx, u.ready = l, len(l.units), make(chan struct{})
 		l.units = append(l.units, u)
 	}
+	if f.mapped != nil {
+		l.maxRead = mappedMax
+	}
 	l.ahead = 2 * max(width, workers)
 	if workers == 1 && l.gap == localGap {
 		// One core gains nothing from the units decoded long before the scan reads them: they
@@ -432,7 +436,7 @@ func (u *unit) part(l *loader) bool {
 
 // merge groups the segments of units into reads: by offset, merged when the gap between two
 // is small and the read stays under the largest one. The units of a read are decoded one after
-// the other, so a mapped file, which has no read to save, has an extent for each unit.
+// the other, so the largest read is small where a read costs little.
 func (l *loader) merge(units []*unit) []extent {
 	slices.SortFunc(units, func(a, b *unit) int { return int(a.off() - b.off()) })
 	var out []extent
@@ -442,7 +446,7 @@ func (l *loader) merge(units []*unit) []extent {
 			out = append(out, extent{units: []*unit{u}, off: off, end: end, part: true})
 			continue
 		}
-		if n := len(out); n > 0 && !out[n-1].part && l.f.mapped == nil {
+		if n := len(out); n > 0 && !out[n-1].part {
 			e := &out[n-1]
 			if last := max(end, e.end); off-e.end <= l.gap && last-e.off <= l.maxRead {
 				e.units, e.end = append(e.units, u), last

@@ -288,8 +288,8 @@ What the reader does to stay close to the reference, so that a change does not u
   soon as it is decoded when its rows are not read from them: the next segment works in memory
   that is still in the cache;
 - the segments of one read are decoded one after the other by one thread, so a local file merges
-  its reads up to 256 KiB only, and a mapped file, which reads nothing, hands out its segments one
-  at a time; and on one core a scan decodes two segments ahead, not two rows of chunks;
+  its reads up to 256 KiB only, and a mapped file, which reads nothing, hands out its segments by
+  64 KiB at most; and on one core a scan decodes two segments ahead, not two rows of chunks;
 - the rows path of a segment, the one a filter that keeps few rows reads them through,
   opens its nodes once and gives its arrays from a slab the context keeps: a segment
   decoded batch after batch allocates no node and no array once it is running. The
