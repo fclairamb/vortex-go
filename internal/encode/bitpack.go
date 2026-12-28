@@ -27,36 +27,43 @@ var ErrNegative = errors.New("encode: cannot bit-pack a negative value")
 // once: a compressor meets it on every array that is not worth packing.
 var errFull = errors.New("encode: the values need all the bits of their type")
 
-func bitsOf[U unsigned]() int { return 8 * unsafex.Size[U]() }
+// rowWords is the 64-bit words of a row of a block, whatever the values.
+const rowWords = blockSize / 64
 
-// packBlock packs the 1024 values of blk, w bits each, into the 128*w bytes of dst: the
-// inverse of the unpacking of a block. The lanes of a row of values are one word wide, and a
-// lane packs its values one after the other from the low bit of its first word.
-func packBlock[U unsigned](dst []byte, blk *[blockSize]U, w int) {
-	nb := bitsOf[U]()
-	lanes := blockSize / nb
-	var words [blockSize]U
-	mask := U(1)<<w - 1
+// packBlock packs the 1024 values of blk, w of the nb bits of each, into the rowWords*w words of
+// dst: the inverse of the unpacking of a block. The values of a row are side by side in its words, and
+// each is a lane of its own: the values of a lane go one after the other, from the low bit of its
+// first word. A 64-bit word of a row is so shifted as one number, once the bits that would go to the
+// next value are masked: eight bytes for the price of one.
+func packBlock(dst, blk []uint64, nb, w int) {
+	ones := ^uint64(0) / (^uint64(0) >> (64 - nb)) // the low bit of each value of a word
+	mask := ones * (1<<w - 1)
 	for row := range nb {
 		word, shift := row*w/nb, row*w%nb
-		src := blk[flOrder[row/8]*16+row%8*128:][:lanes]
-		lo := words[word*lanes:][:lanes]
-		if shift+w <= nb {
+		src := (*[rowWords]uint64)(blk[(flOrder[row/8]*16+row%8*128)*nb/64:])
+		lo := (*[rowWords]uint64)(dst[word*rowWords:])
+		left := nb - shift // the bits left in lo
+		switch {
+		case shift == 0:
 			for l, v := range src {
-				lo[l] |= v & mask << shift
+				lo[l] = v & mask
 			}
-			continue
-		}
-		hi := words[(word+1)*lanes:][:lanes]
-		for l, v := range src {
-			v &= mask
-			lo[l] |= v << shift
-			hi[l] |= v >> (nb - shift)
+		case w <= left:
+			for l, v := range src {
+				lo[l] |= v & mask << (shift & 63)
+			}
+		default:
+			hi := (*[rowWords]uint64)(dst[(word+1)*rowWords:])
+			low, high := ones*(1<<left-1), ones*(1<<(w-left)-1)
+			for l, v := range src {
+				lo[l] |= v & low << (shift & 63)
+				hi[l] = v >> (left & 63) & high
+			}
 		}
 	}
-	storeWords(dst, words[:lanes*w], nb)
 }
 
+// storeWords writes src, little-endian, in nb bits each: 8, 16 or 32.
 func storeWords[U unsigned](dst []byte, src []U, nb int) {
 	switch nb {
 	case 8:
@@ -67,39 +74,27 @@ func storeWords[U unsigned](dst []byte, src []U, nb int) {
 		for i, v := range src {
 			binary.LittleEndian.PutUint16(dst[2*i:], uint16(v))
 		}
-	case 32:
+	default:
 		for i, v := range src {
 			binary.LittleEndian.PutUint32(dst[4*i:], uint32(v))
 		}
-	default:
-		for i, v := range src {
-			binary.LittleEndian.PutUint64(dst[8*i:], uint64(v))
-		}
 	}
 }
 
-// packAll packs vals, w bits each, in blocks of 1024 values, the last one padded with zeros.
-func packAll[U unsigned](dst []byte, vals []U, w int) {
-	var blk [blockSize]U
-	for b := 0; b*blockSize < len(vals); b++ {
-		part := vals[b*blockSize:]
-		n := copy(blk[:], part[:min(len(part), blockSize)])
-		clear(blk[n:])
-		packBlock(dst[b*128*w:][:128*w], &blk, w)
-	}
-}
-
-// pack is packAll for the integers of raw, each of width bytes.
+// pack packs the integers of raw, each of width bytes, in w bits each, in blocks of 1024 values, the
+// last one padded with zeros. dst is aligned on 8 bytes, as the memory of an Encoder is.
 func pack(dst, raw []byte, width, w int) {
-	switch width {
-	case 1:
-		packAll(dst, raw, w)
-	case 2:
-		packAll(dst, unsafex.Slice[uint16](raw), w)
-	case 4:
-		packAll(dst, unsafex.Slice[uint32](raw), w)
-	default:
-		packAll(dst, unsafex.Slice[uint64](raw), w)
+	var room [blockSize]uint64
+	out, size := unsafex.Slice[uint64](dst), blockSize*width
+	for ; len(raw) > 0; raw, out = raw[min(size, len(raw)):], out[rowWords*w:] {
+		blk := room[:size/8]
+		if len(raw) >= size && unsafex.Aligned(raw, 8) {
+			blk = unsafex.Slice[uint64](raw[:size])
+		} else {
+			n := copy(unsafex.Bytes(blk), raw)
+			clear(unsafex.Bytes(blk)[n:])
+		}
+		packBlock(out, blk, 8*width, w)
 	}
 }
 
@@ -111,12 +106,34 @@ func Histogram[T Int](v []T, nulls []bool, h []int) {
 		histogramOfBytes(b, h)
 		return
 	}
+	if nulls == nil {
+		histogramOf(v, h)
+		return
+	}
 	for i, x := range v {
 		if isNull(nulls, i) {
 			h[0]++
 		} else {
 			h[bits.Len64(ubits(x))]++
 		}
+	}
+}
+
+// histogramOf is Histogram for values with no null. Four tables are filled in turn, as in ByteCounts.
+func histogramOf[T Int](v []T, h []int) {
+	var t [4][65]uint32
+	i := 0
+	for ; i+4 <= len(v); i += 4 {
+		t[0][bits.Len64(ubits(v[i]))]++
+		t[1][bits.Len64(ubits(v[i+1]))]++
+		t[2][bits.Len64(ubits(v[i+2]))]++
+		t[3][bits.Len64(ubits(v[i+3]))]++
+	}
+	for _, x := range v[i:] {
+		t[0][bits.Len64(ubits(x))]++
+	}
+	for b := range h {
+		h[b] = int(t[0][b]) + int(t[1][b]) + int(t[2][b]) + int(t[3][b])
 	}
 }
 
@@ -148,6 +165,26 @@ func ByteCounts(v []uint8) (c [256]int) {
 		c[x] = int(t[0][x]) + int(t[1][x]) + int(t[2][x]) + int(t[3][x])
 	}
 	return c
+}
+
+// SeenBytes says which bytes are in v.
+func SeenBytes(v []uint8) (seen [256]bool) {
+	i := 0
+	for ; i+8 <= len(v); i += 8 {
+		x := binary.LittleEndian.Uint64(v[i:])
+		seen[uint8(x)] = true
+		seen[uint8(x>>8)] = true
+		seen[uint8(x>>16)] = true
+		seen[uint8(x>>24)] = true
+		seen[uint8(x>>32)] = true
+		seen[uint8(x>>40)] = true
+		seen[uint8(x>>48)] = true
+		seen[uint8(x>>56)] = true
+	}
+	for _, x := range v[i:] {
+		seen[x] = true
+	}
+	return seen
 }
 
 // BestWidth is the bit width that makes the smallest array, from a histogram of the bit
@@ -184,7 +221,14 @@ func BitPackBest[T Int](e *Encoder, v []T, nulls []bool) (*Node, error) {
 	if width == 8*unsafex.Size[T]() {
 		return nil, errFull
 	}
-	return BitPack(e, v, nulls, width)
+	if zero := T(0); zero-1 < zero && h[len(h)-1] > 0 {
+		return nil, ErrNegative
+	}
+	count := 0
+	for _, n := range h[width+1:] {
+		count += n
+	}
+	return bitPack(e, v, nulls, width, count), nil
 }
 
 // BitPack packs the integers of v in width bits each, in FastLanes blocks of 1024. A value
@@ -197,17 +241,34 @@ func BitPack[T Int](e *Encoder, v []T, nulls []bool, width int) (*Node, error) {
 		return nil, fmt.Errorf("encode: cannot pack %d-bit integers in %d bits", 8*w, width)
 	}
 	count := 0
-	for i, x := range v {
-		if isNull(nulls, i) {
-			continue
-		}
-		if x < 0 {
-			return nil, ErrNegative
-		}
-		if bits.Len64(ubits(x)) > width {
-			count++
+	if bits.Len64(allBits(v)) > width {
+		for i, x := range v {
+			if isNull(nulls, i) {
+				continue
+			}
+			if x < 0 {
+				return nil, ErrNegative
+			}
+			if bits.Len64(ubits(x)) > width {
+				count++
+			}
 		}
 	}
+	return bitPack(e, v, nulls, width, count), nil
+}
+
+// allBits is the bits that a value of v has at least, a null one too.
+func allBits[T Int](v []T) uint64 {
+	var all T
+	for _, x := range v {
+		all |= x
+	}
+	return ubits(all)
+}
+
+// bitPack is BitPack once the values are checked: count of them need more than width bits.
+func bitPack[T Int](e *Encoder, v []T, nulls []bool, width, count int) *Node {
+	w := unsafex.Size[T]()
 	raw := unsafex.Bytes(v)
 	blocks := (len(v) + blockSize - 1) / blockSize
 	packed := e.allocDirty(blocks * 128 * width) // every block is written whole
@@ -225,7 +286,7 @@ func BitPack[T Int](e *Encoder, v []T, nulls []bool, width int) (*Node, error) {
 		e.tmp = protowire.AppendBytes(e.tmp, 3, e.patchMeta(count, len(v), blocks))
 	}
 	n.Meta = e.keep(e.tmp)
-	return n, nil
+	return n
 }
 
 // patchMeta is the PatchesMetadata message of patches patches of an array of rows rows, with

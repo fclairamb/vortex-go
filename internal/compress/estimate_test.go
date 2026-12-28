@@ -97,7 +97,7 @@ func TestTrialGates(t *testing.T) {
 	if !has(c.top(), sDict) || !has(c.top(), sSparse) {
 		t.Error("at the top, the dictionary and the sparse array are tried on the sample")
 	}
-	trial := at{e: c.trial, trial: true}
+	trial := at{e: trials.Get(), trial: true}
 	if has(trial, sDict) || has(trial, sSparse) {
 		t.Error("in a trial, distinct values are neither a dictionary nor a sparse array")
 	}
@@ -113,7 +113,7 @@ func TestTrialGates(t *testing.T) {
 // TestExclusions: the schemes a chain of parents leaves out, as the rules of the reference do.
 func TestExclusions(t *testing.T) {
 	c := New(Default)
-	st := intStats{runs: 10, valid: 8192, packW: 20, forW: 10, negative: true}
+	st := intStats{long: true, valid: 8192, packW: 20, forW: 10, negative: true}
 	for _, tc := range []struct {
 		name string
 		excl uint32

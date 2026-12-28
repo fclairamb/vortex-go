@@ -631,7 +631,7 @@ func TestLimits(t *testing.T) {
 
 // TestIntLimits: run-end wins the runs before RLE, so the candidates of integers are the proof.
 func TestIntLimits(t *testing.T) {
-	st := intStats{runs: 10, valid: 8192, packW: 20, forW: 20}
+	st := intStats{long: true, valid: 8192, packW: 20, forW: 20}
 	has := func(c *Compressor, s scheme) bool {
 		l := intCands(c, st, c.top(), I64, 8192, true)
 		return slices.Contains(l.s[:l.n], s)

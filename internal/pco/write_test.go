@@ -162,6 +162,33 @@ func TestWriteModes(t *testing.T) {
 	}
 }
 
+// TestWriteMeasure: pages that are only measured have the sizes of the ones that are written.
+func TestWriteMeasure(t *testing.T) {
+	rng := rand.New(rand.NewPCG(13, 14))
+	c := new(Coder)
+	sizes := func(typ Type, vals []uint64) (out []int) {
+		for _, ch := range c.Compress(typ, vals, 8192) {
+			out = append(out, len(ch.Meta))
+			for _, p := range ch.Pages {
+				out = append(out, len(p))
+			}
+		}
+		return out
+	}
+	for _, typ := range allTypes {
+		for _, kind := range []string{"random", "step", "small", "decimals"} {
+			vals := gen(kind, typ, 10_000, rng)
+			want := sizes(typ, vals)
+			c.Measure(true)
+			got := sizes(typ, vals)
+			c.Measure(false)
+			if !slices.Equal(got, want) {
+				t.Errorf("%s %s: measured %v, written %v", typ, kind, got, want)
+			}
+		}
+	}
+}
+
 // TestWriteNoAllocation: a Coder that has coded something codes the same again with no
 // allocation, whatever the mode.
 func TestWriteNoAllocation(t *testing.T) {
@@ -206,8 +233,7 @@ func TestWriteSize(t *testing.T) {
 func FuzzWriteRoundTrip(f *testing.F) {
 	f.Add(uint8(3), []byte{1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0})
 	f.Add(uint8(0x3a), []byte{0, 0, 0, 0, 0, 0, 0xf8, 0x7f, 0, 0, 0, 0, 0, 0, 0, 0x80})
-	// two floats far apart at the top of the range: the parts of the index of the bins end
-	// past the largest number
+	// two floats far apart at the top of the range
 	f.Add(uint8(0x1a), []byte("000000\xf8\x7f00000000"))
 	f.Fuzz(func(t *testing.T, sel uint8, data []byte) {
 		typ := allTypes[int(sel&15)%len(allTypes)]
@@ -225,66 +251,75 @@ func FuzzWriteRoundTrip(f *testing.F) {
 	})
 }
 
-// TestSortLatents compares the sort of the latents with slices.Sort: few latents and many,
-// latents that differ on every byte, on some bytes, on an odd number of bytes, and on none.
-func TestSortLatents(t *testing.T) {
+// TestHistogram compares the bins of the latents with the ones of the latents sorted, for few
+// latents and many, whose range is small enough to count them, or not, with many that repeat, or
+// none, and which differ on their high bits, on their low ones, or on both.
+func TestHistogram(t *testing.T) {
 	rng := rand.New(rand.NewPCG(3, 5))
-	masks := []uint64{^uint64(0), 0xffff, 0xff, 0xff00ff, 0xff0000ff00, 0}
-	for _, n := range []int{0, 1, 7, radixMin - 1, radixMin, 3*radixMin + 1} {
-		for _, mask := range masks {
-			s := make([]uint64, n)
-			for i := range s {
-				s[i] = rng.Uint64()&mask | 0x1200_0000_0000_0000&^mask
+	shapes := map[string]func() uint64{
+		"same":       func() uint64 { return 1 << 63 },
+		"small":      func() uint64 { return 1<<40 + uint64(rng.IntN(300)) },
+		"skewed":     func() uint64 { return uint64(rng.ExpFloat64() * 20) },
+		"medium":     func() uint64 { return ^uint64(0) - uint64(rng.IntN(9000)) },
+		"large":      func() uint64 { return uint64(rng.IntN(1 << 30)) },
+		"all":        rng.Uint64,
+		"high":       func() uint64 { return rng.Uint64() &^ (1<<50 - 1) },
+		"high & low": func() uint64 { return rng.Uint64() & 0xff000000000000ff },
+		"one far":    func() uint64 { return uint64(rng.IntN(50))<<20 | uint64(rng.IntN(40)/39)<<63 },
+	}
+	c := new(Coder)
+	for name, value := range shapes {
+		for _, n := range []int{1, 2, 17, partSmall + 1, 1000, 5000, 70_000} {
+			lat := make([]uint64, n)
+			for i := range lat {
+				lat[i] = value()
 			}
-			want := slices.Clone(s)
-			slices.Sort(want)
-			got, tmp := sortLatents(s, nil)
-			if !slices.Equal(got, want) {
-				t.Fatalf("%d latents, mask %#x: not sorted", n, mask)
-			}
-			// the buffer is given back for the next sort, and it is the other slice
-			if n >= radixMin && (len(tmp) != n || &tmp[0] == &got[0]) {
-				t.Fatalf("%d latents, mask %#x: buffer of %d", n, mask, len(tmp))
+			sorted := slices.Sorted(slices.Values(lat))
+			for _, nbins := range []int{16, maxBins} {
+				var got, want histogram
+				c.histogram(&got, lat, nbins)
+				want.fromSorted(sorted, nbins)
+				if !slices.Equal(got.pos, want.pos) || !slices.Equal(got.lows, want.lows) || !slices.Equal(got.highs, want.highs) {
+					t.Fatalf("%s, %d latents, %d bins:\n%v %v %v, want\n%v %v %v", name, n, nbins, got.pos, got.lows, got.highs, want.pos, want.lows, want.highs)
+				}
 			}
 		}
 	}
 }
 
-// TestBinIndex compares the bin of a latent, found through the index, with the last bin whose
-// lower is at most the latent: for lowers that are close, far apart, and all in one part of
-// their range.
-func TestBinIndex(t *testing.T) {
+// TestBinsOf compares the bins of latents with the last bin whose lower is at most the latent:
+// for lowers that are close, far apart, and up to the largest number.
+func TestBinsOf(t *testing.T) {
 	rng := rand.New(rand.NewPCG(7, 9))
-	shapes := map[string]func(i int) uint64{
-		"one bin":  func(int) uint64 { return 0 },
-		"close":    func(int) uint64 { return uint64(rng.IntN(4)) },
-		"spread":   func(int) uint64 { return rng.Uint64() >> 8 },
-		"one part": func(i int) uint64 { return uint64(min(i/250, 1)) << 60 },
-		"high":     nil, // even steps up to the top of the range
-	}
-	for name, step := range shapes {
+	for name, step := range map[string]func(bins int) uint64{
+		"close":  func(int) uint64 { return uint64(rng.IntN(4)) },
+		"spread": func(int) uint64 { return rng.Uint64() >> 8 },
+		"to the top": func(bins int) uint64 {
+			return (math.MaxUint64 - 1000) / uint64(max(bins-1, 1))
+		},
+	} {
 		for _, bins := range []int{1, 2, 17, maxBins} {
 			var tb table
-			x := uint64(1000)
-			if name == "high" {
-				x = 0xb030_3030_3030_3030 // the parts of the range end past the largest number
+			tb.lowers = append(tb.lowers, 1000)
+			for i := 1; i < bins; i++ {
+				tb.lowers = append(tb.lowers, tb.lowers[i-1]+max(step(bins), 1))
 			}
-			for i := range bins {
-				tb.lowers = append(tb.lowers, x)
-				if name == "high" {
-					x += 0x4fc0_0000_0000_0000 / uint64(bins)
-					continue
-				}
-				x += 1 + step(i)
+			last := tb.lowers[bins-1]
+			top := last + rng.Uint64N(min(math.MaxUint64-last, 50)+1)
+			lat := []uint64{1000, last, top}
+			for range 5000 {
+				x := tb.lowers[rng.IntN(bins)]
+				lat = append(lat, x+min(uint64(rng.IntN(3)), top-x))
 			}
-			tb.indexBins()
-			for range 2000 {
-				v := tb.lowers[rng.IntN(bins)] + uint64(rng.IntN(3))
-				if rng.IntN(10) == 0 {
-					v = tb.lowers[bins-1] + rng.Uint64()%(^tb.lowers[bins-1]/2+1)
-				}
-				if got, want := tb.bin(v), upper(tb.lowers, v)-1; got != want {
-					t.Fatalf("%s, %d bins: bin of %d is %d, want %d", name, bins, v, got, want)
+			tb.indexBins(top-1000, len(lat))
+			if direct := len(tb.binOf) > 0; direct != (top-1000 < maxDirect) {
+				t.Errorf("%s, %d bins: a range of %d, a table of bins: %t", name, bins, top-1000, direct)
+			}
+			got := make([]uint8, len(lat))
+			tb.binsOf(got, lat)
+			for i, x := range lat {
+				if want := upper(tb.lowers, x) - 1; int(got[i]) != want {
+					t.Fatalf("%s, %d bins: bin of %d is %d, want %d", name, bins, x, got[i], want)
 				}
 			}
 		}
