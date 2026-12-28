@@ -157,14 +157,17 @@ func appendVariants(dst, src *body, lo, hi int, arena *[]byte) {
 // appendBytes adds the values of a utf8, binary or uuid column: the bytes of a slice, which
 // the caller may write again, are copied, the ones of a string are not.
 func appendBytes(dst, src *body, lo, hi int, arena *[]byte) {
+	at := len(dst.bins)
+	dst.bins = slices.Grow(dst.bins, hi-lo)[:at+hi-lo]
+	to := dst.bins[at:]
 	if src.kind == dStr {
-		for _, s := range src.strs[lo:hi] {
-			dst.bins = append(dst.bins, unsafex.StringBytes(s))
+		for i, s := range src.strs[lo:hi] {
+			to[i] = unsafex.StringBytes(s)
 		}
 		return
 	}
-	for _, v := range src.bins[lo:hi] {
-		dst.bins = append(dst.bins, copyBytes(arena, v))
+	for i, v := range src.bins[lo:hi] {
+		to[i] = copyBytes(arena, v)
 	}
 }
 
