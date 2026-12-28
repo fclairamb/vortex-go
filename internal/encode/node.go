@@ -4,12 +4,10 @@ import (
 	"encoding/binary"
 	"hash/maphash"
 	"math"
-	"sync"
-
-	"github.com/klauspost/compress/zstd"
 
 	"github.com/fclairamb/vortex-go/internal/edition"
 	"github.com/fclairamb/vortex-go/internal/protowire"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -120,7 +118,6 @@ func (n *Node) Size() int {
 type Encoder struct {
 	fs      *fsstState
 	op      *onPairState
-	zenc    *zstd.Encoder
 	blocks  []block // the arena: the buffers of the nodes, kept from one Reset to the next
 	pool    []*Node
 	tmp     []byte
@@ -154,9 +151,9 @@ const minBlock = 16 << 10
 // New returns an Encoder.
 func New() *Encoder { return &Encoder{seed: maphash.MakeSeed()} }
 
-// Measure makes the arrays of e ones that are only measured, never read: bit-packing leaves
-// the bytes of its values and of its patches unwritten, in buffers of the right sizes. The
-// compressor measures its candidates on a sample that way.
+// Measure makes the arrays of e ones that are only measured, never read: bit-packing and Pco
+// leave the bytes of their values unwritten, in buffers of the right sizes. The compressor
+// measures its candidates on a sample that way.
 func (e *Encoder) Measure() { e.measure = true }
 
 // Reset frees the nodes and buffers of the earlier calls, which must not be used any more.
@@ -166,15 +163,15 @@ func (e *Encoder) Reset() {
 	e.done()
 }
 
-// The memory of a training of FSST or of OnPair, of a Pco coder and of the tables of a
-// dictionary is large and only used during one call: it is taken from a pool for the call and
-// given back at its end, so that the encoders of all the columns of a writer share as many as
-// there are calls at once.
+// The memory of a training of FSST or of OnPair, of a Pco coder, of the tables of a dictionary
+// and of a zstd encoder is large and only used during one call: it is taken from a pool for the
+// call and given back at its end, so that the encoders of all the columns of a writer share as
+// many as there are calls at once.
 var (
-	dictStates   = sync.Pool{New: func() any { return new(dictTables) }}
-	fsstStates   = sync.Pool{New: func() any { return &fsstState{c2: make([]int32, 512*512)} }}
-	onPairStates = sync.Pool{New: func() any { return new(onPairState) }}
-	pcoStates    = sync.Pool{New: func() any { return new(pcoState) }}
+	dictStates   = stash.Pool[*dictTables]{New: func() *dictTables { return new(dictTables) }}
+	fsstStates   = stash.Pool[*fsstState]{New: func() *fsstState { return &fsstState{c2: make([]int32, 512*512)} }}
+	onPairStates = stash.Pool[*onPairState]{New: func() *onPairState { return new(onPairState) }}
+	pcoStates    = stash.Pool[*pcoState]{New: func() *pcoState { return new(pcoState) }}
 )
 
 // done gives back the memory of the tables and of the training of the call that ends.

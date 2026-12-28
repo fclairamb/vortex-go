@@ -68,7 +68,7 @@ type onPairState struct {
 
 func (e *Encoder) onPairState() *onPairState {
 	if e.op == nil {
-		e.op = onPairStates.Get().(*onPairState)
+		e.op = onPairStates.Get()
 	}
 	return e.op
 }

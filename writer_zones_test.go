@@ -13,9 +13,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/fclairamb/vortex-go/internal/array"
+	"github.com/fclairamb/vortex-go/internal/stash"
 )
 
 // layoutTree prints the layout of a column: its encoding and rows, then its children.
@@ -591,6 +593,7 @@ func TestPeakHeapWhileWriting(t *testing.T) {
 	a, b, s, f := make([]int64, batch), make([]int32, batch), make([]string, batch), make([]float64, batch)
 	w := NewWriter(io.Discard, NewSchema(Field{"a", Int64Type()}, Field{"b", Int32Type()}, Field{"s", Utf8Type()},
 		Field{"f", Float64Type()}), WriteOptions{})
+	time.Sleep(2 * stash.Idle) // the writers of the tests before leave their memory for that long
 	var peak uint64
 	var m runtime.MemStats
 	for n := range batches {
@@ -601,10 +604,10 @@ func TestPeakHeapWhileWriting(t *testing.T) {
 			t.Fatal(err)
 		}
 		if n%5 == 4 {
-			// Two collections: the first moves what the pools hold (the encoders of the
-			// writer, the memory of the scans of the tests before) to their victim set, the
-			// second drops it. The peak this test measures is then what a collection keeps,
-			// and does not move with the moment a pool victim happens to be measured.
+			// Two collections: the first moves what the pools hold (the memory of the scans of
+			// the tests before) to their victim set, the second drops it. The peak this test
+			// measures is then what a collection keeps, and does not move with the moment a pool
+			// victim happens to be measured.
 			runtime.GC()
 			runtime.GC()
 			runtime.ReadMemStats(&m)
