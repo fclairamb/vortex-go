@@ -81,6 +81,8 @@ for b, err := range f.Scan(ctx, q, "id", "price", "name") {
   a column, 16 at least, and a value under the size of a chunk compresses the chunks one at a
   time, on one core, with the least memory. The rows of the file do not depend on it, the
   order of its segments may.
+- **A `Writer` leaves the memory of its encoders and of its row buffers to the next one**, for one or
+  two seconds after its `Close`: a program that writes a file after the other makes it once.
 - **`WriteOptions.Edition` is the edition the file must be readable with**, as upstream
   names them (`"core 2025.05.0"`); empty is the newest, `core 2026.08.3`. The writer only
   makes what that edition has. Before `core 2026.08.0` a zone map is a `vortex.stats` layout

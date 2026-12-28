@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"slices"
 
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 	"github.com/fclairamb/vortex-go/internal/variant"
 )
@@ -42,6 +43,40 @@ func newBody(t Type) *body {
 	}
 }
 
+// rowBuffer is the buffer of the rows of a column, with the bytes that its rows point to.
+type rowBuffer struct {
+	buf   *body
+	arena []byte
+}
+
+// rowBuffers is the buffers of the writers that are closed, by the kind of their data, but for the
+// nested ones: the next writers take them in place of growing their own from nothing.
+var rowBuffers [dVars + 1]stash.Pool[rowBuffer]
+
+// newBuffer is an empty buffer for a column of type t.
+func newBuffer(t Type) rowBuffer {
+	b := newBody(t)
+	r := rowBuffers[b.kind].Get()
+	if r.buf == nil {
+		return rowBuffer{buf: b}
+	}
+	r.buf.pk = b.pk
+	if !t.nullable {
+		r.buf.nulls = nil // which says that no row is null
+	}
+	return r
+}
+
+// release gives the buffer back, once nothing of it is read any more.
+func (r rowBuffer) release() {
+	switch r.buf.kind {
+	case dPrim, dBool, dBytes, dDec:
+		resetBody(r.buf)
+		r.arena = r.arena[:0]
+		rowBuffers[r.buf.kind].Put(r)
+	}
+}
+
 // resetBody empties a buffer and keeps its memory.
 func resetBody(b *body) {
 	b.raw, b.bools, b.nulls, b.decs = b.raw[:0], b.bools[:0], b.nulls[:0], b.decs[:0]
@@ -59,11 +94,11 @@ func resetBody(b *body) {
 	}
 }
 
-// copyBytes copies v into the arena, which only grows by new blocks: the slices handed out
-// before stay valid.
+// copyBytes copies v into the arena, which only grows by new blocks, each twice the one before:
+// the slices handed out before stay valid.
 func copyBytes[S ~string | ~[]byte](arena *[]byte, v S) []byte {
 	if cap(*arena)-len(*arena) < len(v) {
-		*arena = make([]byte, 0, max(len(v), 2*cap(*arena), arenaBlock))
+		*arena = make([]byte, 0, max(len(v), 2*cap(*arena), 1<<10))
 	}
 	at := len(*arena)
 	*arena = append(*arena, v...)
@@ -157,14 +192,17 @@ func appendVariants(dst, src *body, lo, hi int, arena *[]byte) {
 // appendBytes adds the values of a utf8, binary or uuid column: the bytes of a slice, which
 // the caller may write again, are copied, the ones of a string are not.
 func appendBytes(dst, src *body, lo, hi int, arena *[]byte) {
+	at := len(dst.bins)
+	dst.bins = slices.Grow(dst.bins, hi-lo)[:at+hi-lo]
+	to := dst.bins[at:]
 	if src.kind == dStr {
-		for _, s := range src.strs[lo:hi] {
-			dst.bins = append(dst.bins, unsafex.StringBytes(s))
+		for i, s := range src.strs[lo:hi] {
+			to[i] = unsafex.StringBytes(s)
 		}
 		return
 	}
-	for _, v := range src.bins[lo:hi] {
-		dst.bins = append(dst.bins, copyBytes(arena, v))
+	for i, v := range src.bins[lo:hi] {
+		to[i] = copyBytes(arena, v)
 	}
 }
 
