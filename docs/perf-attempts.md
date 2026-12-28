@@ -199,7 +199,8 @@ from batch to batch (the small files were the problem, and PR #72 fixed them). R
 ### 8. Larger read merging (2026-11-24)
 
 `localGap`/`localMaxRead` 4 KiB / 1 MiB → 64 KiB / 4 MiB → 1 MiB / 16 MiB: ±3 %, and at
-1 MiB `gen16/scan_range` 4 threads got 7.5 % *worse* (more bytes copied). Reverted.
+1 MiB `gen16/scan_range` 4 threads got 7.5 % *worse* (more bytes copied). Reverted. (Smaller
+is what pays: [2026-12-28](#the-segments-decoded-ahead-2026-12-28).)
 
 Merging is already effective — counted with a wrapping `io.ReaderAt`: `gen16/scan_3col` is
 98 preads of 510 KiB for 50 MiB, `scan_filter` 112 of 447 KiB, a whole `scan_full` 1,016 of
@@ -318,6 +319,26 @@ profiles of each binary taken in turn.
   on the three compact files. The bins of a real column cost about the same per number.
 - **`GOAMD64=v3`** (lead 8 below): the scans of `gen16` and of `tpch_lineitem` have no direction
   against the same code built for v1. Nothing to tell the users.
+
+### 15. Four ideas around the scans (2026-12-28)
+
+Pairs in turn, container.
+
+- **To compare the rows of a filter where they are decoded.** At 4 threads, half of the time of
+  `gen16/scan_filter` is the thread of the scan comparing rows that another one decoded. With the
+  comparison done by the loader, segment by segment, it takes 11 % less, and 9 % less mapped, for a
+  second path through the filters that has to agree with the first. Too much code for that gain.
+  To decode the filter column on the thread of the scan instead, so that it compares rows of its own
+  cache: +13 %. With 2 or 3 workers, or none, the scan takes what it takes with 4: the comparison and
+  the rows kept are one thread's work, and only a loader that does both would share them. It is the
+  one case of the 60 still over Rust in the container (1.18 times it, 0.43 on average).
+- **`fillSequence` with four running sums** (what lead 2 below left to try): the kernel takes 15 to
+  45 % less, and `gen16/scan_3col` about 2 %, inside its noise.
+- **The rows path for a range that covers most of a segment**, up to 3/4 then 9/10 of its rows: no
+  direction. What paid is to decode the range [in the loader](#a-range-of-the-rows-of-a-segment-2026-12-28).
+- **To hand the segments of one read out to the threads that are free**, in place of smaller reads:
+  `tpch_lineitem/scan_full` −9 % where the smaller reads gain 19 %, `gen16/scan_range` mapped +38 %
+  against no merging.
 
 ## Candidates of 2026-11-26, measured, waiting for a PR
 
@@ -793,6 +814,33 @@ Pairs in turn, container, medians:
 One after the other at 1 thread: the arenas −3 %, the buffers of the reads −6 %, the order of the pool −7 %.
 A test decodes every array of the tests of `internal/array`, fills what `Trim` gave back with
 other bytes, and compares; another fails when `Array` has a field that `Array.memory` does not know.
+
+## The segments decoded ahead (2026-12-28)
+
+The loader decoded two rows of chunks ahead, 32 segments of `gen16`, and gave each worker a read of
+up to 1 MiB, whose segments it decoded one after the other. Three rules changed:
+
+- **On one core, two segments ahead.** Nothing runs beside the scan, so a segment decoded 30 segments
+  before its rows are read has only left the cache since. A reader that is not local keeps two rows of
+  chunks: there the reads are what is waited for.
+- **A mapped file merges nothing.** It has no read to save, and a merged extent of 1 MiB is one
+  worker busy with the segments of several columns while the scan waits for the last of them.
+- **A local file merges up to 256 KiB**, not 1 MiB, for the same reason. 64, 128, 256 and 512 KiB gave
+  −20, −19, −22 and −17 % on `tpch_lineitem/scan_full`.
+
+Pairs in turn, container, median of the ratios:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/scan_full` | −13 % | no direction |
+| `gen16/scan_full`, mapped | −9 % | −39 % |
+| `gen16/scan_range`, mapped | no direction | −55 % |
+| `tpch_lineitem/scan_full` | no direction | −22 % |
+| `tpch_lineitem/scan_full`, mapped | no direction | −22 % |
+| `gen16/scan_3col`, `scan_filter`, `clickbench_hits/scan_full` | no direction | no direction |
+
+Decoding nothing ahead on one core, only reading, gives the same as two segments ahead.
+`width + workers` segments ahead at 4 threads is worse with reads (`gen16/scan_range` +19 %).
 
 ## The cores of a small write (2026-12-17)
 

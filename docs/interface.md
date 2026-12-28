@@ -319,7 +319,7 @@ it is out of scope.
   (`break`, `return`, a panic) or cancelling the context stops them before the iterator
   returns. `Close` during a scan makes it return an error that wraps `os.ErrClosed`.
 - **I/O.** Reads are merged and issued in parallel. The gap is chosen from the reader:
-  small for `*os.File` and memory (4 KiB, reads of 1 MiB at most), large for anything else
+  small for `*os.File` and memory (4 KiB, reads of 256 KiB at most), large for anything else
   (1 MiB, reads of 16 MiB at most). A reader that returns fewer bytes without an error is
   called again for the rest.
 

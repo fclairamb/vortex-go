@@ -19,7 +19,7 @@ import (
 // trip per call, so reading the bytes between two ranges is cheaper.
 const (
 	localGap     = 4 << 10
-	localMaxRead = 1 << 20
+	localMaxRead = 256 << 10
 	remoteGap    = 1 << 20
 	remoteMax    = 16 << 20
 )
@@ -250,6 +250,11 @@ func newLoader(ctx context.Context, f *File, p *scanPlan, workers int) *loader {
 		l.units = append(l.units, u)
 	}
 	l.ahead = 2 * max(width, workers)
+	if workers == 1 && l.gap == localGap {
+		// One core gains nothing from the units decoded long before the scan reads them: they
+		// only take memory, and leave the cache before they are read.
+		l.ahead = 2
+	}
 	if len(l.units) > 0 {
 		l.wg.Add(1)
 		go l.prefetch()
@@ -426,7 +431,8 @@ func (u *unit) part(l *loader) bool {
 }
 
 // merge groups the segments of units into reads: by offset, merged when the gap between two
-// is small and the read stays under the largest one.
+// is small and the read stays under the largest one. The units of a read are decoded one after
+// the other, so a mapped file, which has no read to save, has an extent for each unit.
 func (l *loader) merge(units []*unit) []extent {
 	slices.SortFunc(units, func(a, b *unit) int { return int(a.off() - b.off()) })
 	var out []extent
@@ -436,7 +442,7 @@ func (l *loader) merge(units []*unit) []extent {
 			out = append(out, extent{units: []*unit{u}, off: off, end: end, part: true})
 			continue
 		}
-		if n := len(out); n > 0 && !out[n-1].part {
+		if n := len(out); n > 0 && !out[n-1].part && l.f.mapped == nil {
 			e := &out[n-1]
 			if last := max(end, e.end); off-e.end <= l.gap && last-e.off <= l.maxRead {
 				e.units, e.end = append(e.units, u), last
