@@ -57,17 +57,6 @@ func TestAligned(t *testing.T) {
 	}
 }
 
-func TestSpan(t *testing.T) {
-	b := make([]uint32, 8)
-	whole := SpanOf(b)
-	if !whole.Overlaps(SpanOf(b[7:])) || !SpanOf(b[:1]).Overlaps(whole) || !SpanOf(b[2:4]).Overlaps(SpanOf(b[3:5])) {
-		t.Fatal("two slices of the same memory do not overlap")
-	}
-	if SpanOf(b[:4]).Overlaps(SpanOf(b[4:])) || SpanOf(b[4:]).Overlaps(SpanOf(b[:4])) || whole.Overlaps(SpanOf([]int(nil))) {
-		t.Fatal("two slices side by side overlap")
-	}
-}
-
 func TestSliceEmpty(t *testing.T) {
 	if Slice[int32](nil) != nil || Slice[int32]([]byte{1, 2, 3}) != nil {
 		t.Fatal("fewer bytes than one value must give nil")

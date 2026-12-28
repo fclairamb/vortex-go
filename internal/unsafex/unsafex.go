@@ -171,16 +171,3 @@ func Store64(b []byte, off int, v uint64) {
 func Load64(b []byte, off int) uint64 {
 	return *(*uint64)(unsafe.Add(unsafe.Pointer(unsafe.SliceData(b)), off))
 }
-
-// Span is the place of a slice in memory. It does not keep the slice alive.
-type Span struct{ from, to uintptr }
-
-// SpanOf is the place of the elements of s.
-func SpanOf[T any](s []T) Span {
-	var zero T
-	from := uintptr(unsafe.Pointer(unsafe.SliceData(s)))
-	return Span{from, from + uintptr(len(s))*unsafe.Sizeof(zero)}
-}
-
-// Overlaps reports whether the two slices share memory.
-func (s Span) Overlaps(o Span) bool { return s.from < o.to && o.from < s.to }

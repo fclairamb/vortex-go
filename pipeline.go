@@ -75,8 +75,7 @@ func (u *unit) claim() bool {
 	return true
 }
 
-// finish stores the result of a read, the buffer b holding the segment: nil when the rows are not
-// read from it.
+// finish stores the result of a read, the buffer b holding the segment.
 func (u *unit) finish(b *ioBuf, seg []byte, ar *array.Arena, a *array.Array, err error) {
 	u.mu.Lock()
 	u.arr, u.seg, u.err, u.state = a, seg, err, unitDone
@@ -107,8 +106,10 @@ func (u *unit) release() {
 	b, ar := u.buf, u.arena
 	u.arr, u.seg, u.buf, u.arena = nil, nil, nil, nil
 	u.mu.Unlock()
-	b.release()
-	ar.Release()
+	if b != nil {
+		b.release()
+		ar.Release()
+	}
 }
 
 // ioBuf is the buffer of a read, shared by the units it holds.
@@ -120,7 +121,7 @@ type ioBuf struct {
 }
 
 func (b *ioBuf) release() {
-	if b != nil && b.refs.Add(-1) == 0 && b.pool != nil { // a view of a mapped file goes nowhere
+	if b.refs.Add(-1) == 0 && b.pool != nil { // a view of a mapped file goes nowhere
 		b.pool.put(b)
 	}
 }
@@ -133,17 +134,13 @@ type bufPool struct {
 	mu     sync.Mutex
 }
 
-// get returns a buffer of n bytes, shared by refs units: the last one given back that is large
-// enough, which is the most likely to be in the cache.
+// get returns a buffer of n bytes, shared by refs units.
 func (p *bufPool) get(n int, refs int32) *ioBuf {
 	p.mu.Lock()
 	var b *ioBuf
-	for i, f := range slices.Backward(p.free) {
-		if cap(f.b) >= n {
-			b = f
-			p.free = slices.Delete(p.free, i, i+1)
-			break
-		}
+	if i := slices.IndexFunc(p.free, func(b *ioBuf) bool { return cap(b.b) >= n }); i >= 0 {
+		b = p.free[i]
+		p.free = slices.Delete(p.free, i, i+1)
 	}
 	p.mu.Unlock()
 	if b == nil {
@@ -311,9 +308,6 @@ func (l *loader) get(u *unit) (*array.Array, error) {
 	if u.arr == nil && u.err == nil { // read ahead and not decoded: the scan wants every row
 		ar := l.arrays.NewArena()
 		a, err := u.fl.decode(u.seg, ar, nil)
-		if err == nil {
-			ar.Trim(a, u.seg)
-		}
 		u.mu.Lock()
 		u.arr, u.err, u.arena = a, err, ar
 		u.mu.Unlock()
@@ -503,18 +497,9 @@ func (l *loader) read(e extent) {
 				a, uerr = u.fl.decode(seg, ar, nil)
 			}
 		}
-		if a == nil || len(seg) < trimMin || ar.Trim(a, seg) {
-			u.finish(b, seg, ar, a, uerr)
-			continue
-		}
-		b.release() // decoded, and its rows are elsewhere
-		u.finish(nil, nil, ar, a, nil)
+		u.finish(b, seg, ar, a, uerr)
 	}
 }
-
-// trimMin is the least bytes of a segment for the memory of its decoding to go back before the scan is
-// done with it: a small one leaves little out of the cache, and looking for it takes longer.
-const trimMin = 64 << 10
 
 // workers is the number of reads a scan runs at once.
 func workers() int { return runtime.GOMAXPROCS(0) }

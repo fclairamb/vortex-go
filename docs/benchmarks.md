@@ -284,9 +284,6 @@ What the reader does to stay close to the reference, so that a change does not u
   codes of the strings that it touches, by the decoders of a whole segment, ahead of the scan;
   a local file is read the same way, the bytes of these blocks and codes only, when that
   leaves at least 64 KiB of a segment unread;
-- the buffer a segment was read into, and the ones its decoding worked in, go back to their pool as
-  soon as it is decoded when its rows are not read from them: the next segment works in memory
-  that is still in the cache;
 - the segments of one read are decoded one after the other by one thread, so a local file merges
   its reads up to 256 KiB only, and a mapped file, which reads nothing, hands out its segments by
   64 KiB at most; and on one core a scan decodes two segments ahead, not two rows of chunks;
