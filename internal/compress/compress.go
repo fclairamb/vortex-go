@@ -35,6 +35,7 @@ import (
 	"math/rand/v2"
 
 	"github.com/fclairamb/vortex-go/internal/encode"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -139,7 +140,6 @@ const (
 // Compressor holds the memory of the compression of the chunks of a column.
 type Compressor struct {
 	e      *encode.Encoder   // the arrays that are kept
-	trial  *encode.Encoder   // the arrays of the candidates, dropped after each choice
 	counts map[uint64]uint32 // the values of the probe of a dictionary of strings
 	raw    arena[byte]       // the samples of numbers
 	nulls  arena[bool]       // the samples of nulls, and the nulls of children
@@ -154,10 +154,16 @@ func New(mode Mode) *Compressor { return NewLimited(mode, Limits{}) }
 
 // NewLimited returns a Compressor that does without the encodings of limit.
 func NewLimited(mode Mode, limit Limits) *Compressor {
-	trial := encode.New()
-	trial.Measure()
-	return &Compressor{e: encode.New(), trial: trial, mode: mode, limit: limit}
+	return &Compressor{e: encode.New(), mode: mode, limit: limit}
 }
+
+// trials are the encoders of the arrays of the candidates, which are dropped after each choice:
+// the compressors of all the columns of a writer share them.
+var trials = stash.Pool[*encode.Encoder]{New: func() *encode.Encoder {
+	e := encode.New()
+	e.Measure()
+	return e
+}}
 
 // Configure makes c a Compressor of this mode and of these limits, with the memory it has: the
 // arrays of its earlier calls must not be used any more.
@@ -175,7 +181,6 @@ func (c *Compressor) pco(width int) bool { return c.mode == Compact && !c.limit.
 // Reset frees the arrays of the earlier calls, which must not be used any more.
 func (c *Compressor) Reset() {
 	c.e.Reset()
-	c.trial.Reset()
 	c.raw.reset()
 	c.nulls.reset()
 	c.bins.reset()

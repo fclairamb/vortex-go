@@ -125,7 +125,7 @@ func (l lineSet) get(i int) []byte {
 
 func (e *Encoder) fsstState() *fsstState {
 	if e.fs == nil {
-		e.fs = fsstStates.Get().(*fsstState)
+		e.fs = fsstStates.Get()
 	}
 	return e.fs
 }

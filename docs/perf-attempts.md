@@ -125,6 +125,9 @@ A writer creates one compressor per column and queue slot (40 or more for a wide
   the `sync.Pool` in place, which keeps one victim generation. Weak pointers only make sense
   *on top of* a strong owner; the owner experiment is the one just above.
 
+What paid is a pool that forgets by the clock instead of at the second collection, of fewer and
+smaller things: see [the memory between two files](#the-memory-between-two-files-2026-12-28).
+
 ### 3. A persistent reader pool for scans (2026-11-25)
 
 `pipeline.go` read each extent with a goroutine of its own and a semaphore token. Profile of
@@ -662,6 +665,53 @@ The files: `clickbench_hits` 56 bytes smaller, the four others byte-identical.
 
 *Lesson: attempt 6 said that the win was in how many times these kernels run. It was also in the
 size they run at: print the sizes before the profile of a quadratic loop.*
+
+## The memory between two files (2026-12-28)
+
+The CI table has the writes at 4 threads further from Rust than the ones at 1, and a second run of
+the same write in one process was faster than the first: what the first one makes, the megabytes
+of the states of the encoders, was made again by most writes. They were in `sync.Pool`s, which drop
+what two collections find unused, and a write of 30 ms runs three or four by itself. What
+`GODEBUG=gctrace=1` showed: `tpch_lineitem/write_compact`, a file of 1.1 MB, allocated 141 MB.
+
+**Pushed: `internal/stash`, a pool that forgets by the clock.** Every second it drops the values
+that nothing took during that second. All of the states are in one: the compressors of the
+columns, the tables of the dictionaries, FSST, OnPair, Pco. With it, two things that every
+compressor had of its own, so twice per column and more in a queue:
+
+- the **encoder of zstd**, 1.3 MB of tables, and 16 MB of history from the first frame of more
+  than 128 KiB. They are taken for a frame, and a frame of up to 1 MiB takes one whose window is
+  1 MiB, which holds 2 MB: the bytes are the same, a match cannot start before the frame.
+- the **encoder of the trials**, whose arrays are dropped after each choice.
+
+The whole of `BenchmarkCases` as the CI runs it (`-benchtime 1x -count 5`), container of 4 cores,
+runs of the two binaries in turn, the files byte for byte of the same size:
+
+| case | 4 threads | allocated |
+|---|---|---|
+| `gen16/write_default` | 412 → 374 ms (−9 %) | 391 → 292 MB |
+| `gen16/write_compact` | 572 → 492 ms (−14 %) | 1,048 → 298 MB |
+| `tpch_lineitem/write_default` | 28.1 → 23.2 ms (−17 %) | 36 → 10 MB |
+| `tpch_lineitem/write_compact` | 63.5 → 41.0 ms (−35 %) | 140 → 9 MB |
+| `clickbench_hits/write_default` | 40.1 → 32.7 ms (−19 %) | 53 → 19 MB |
+| `clickbench_hits/write_compact` | 139 → 66 ms (−52 %) | 91 → 18 MB |
+| `dbbat_wide`, `dbbat_narrow` | −9 % to nothing | 52 to 61 → 45 to 53 MB |
+
+At 1 thread the writes of `tpch_lineitem` gain 6 to 14 %, the others do not move. The price: up to
+two seconds after the last `Close`, what one writer needed is still held, 95 MB after the
+million rows of `gen16` under `Default` and 190 MB under `Compact`; then it is gone.
+
+What did not work on the way:
+
+- **The zstd encoders alone in a `sync.Pool`**: −65 % for a process that writes one file, but the
+  same benchmark in the order of the CI was 10 to 30 % slower on the small files.
+- **The states owned by the writer, given to `sync.Pool`s at `Close`**: the same.
+
+*Lesson: a `sync.Pool` that holds a lot looks good because it holds a lot. In the runs of `main`,
+500 MB of dead compressors raised the goal of the collector, which then did not run at all during
+the next small writes. Any change that held less ran more collections and lost. Compare the whole
+suite in the order the CI runs it, and read the live heap of `gctrace`, before believing a case
+measured alone.*
 
 ## Where the time actually goes (profiles, 2026-11-24/25/26, M2 Pro)
 

@@ -9,6 +9,7 @@ import (
 	"github.com/fclairamb/vortex-go/internal/compress"
 	"github.com/fclairamb/vortex-go/internal/encode"
 	"github.com/fclairamb/vortex-go/internal/flatbuf"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -40,7 +41,7 @@ func (w *Writer) compressor(c *column) *compress.Compressor {
 // their column: the next writers take them, with the memory they have, in place of growing
 // their own from nothing. A compressor of strings holds much more than one of numbers, so they
 // do not mix. What a compressor makes of a chunk does not depend on the chunks it has seen.
-var compressors [dVars + 1]sync.Pool
+var compressors [dVars + 1]stash.Pool[*compress.Compressor]
 
 // newCompressor returns a compressor of the mode and of the edition of the file, for a column
 // of data of this kind.
@@ -49,7 +50,7 @@ func (w *Writer) newCompressor(kind dataKind) *compress.Compressor {
 	if w.opt.Compression == Compact {
 		mode = compress.Compact
 	}
-	if cp, ok := compressors[kind].Get().(*compress.Compressor); ok {
+	if cp := compressors[kind].Get(); cp != nil {
 		cp.Configure(mode, w.limit)
 		return cp
 	}
