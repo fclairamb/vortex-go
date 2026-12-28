@@ -113,7 +113,7 @@ func TestTrialGates(t *testing.T) {
 // TestExclusions: the schemes a chain of parents leaves out, as the rules of the reference do.
 func TestExclusions(t *testing.T) {
 	c := New(Default)
-	st := intStats{runs: 10, valid: 8192, packW: 20, forW: 10, negative: true}
+	st := intStats{long: true, valid: 8192, packW: 20, forW: 10, negative: true}
 	for _, tc := range []struct {
 		name string
 		excl uint32

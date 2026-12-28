@@ -956,6 +956,33 @@ What is left between the last two lines needs a cost by type, measured: not trie
 *Lesson: when a case does not gain from the cores, time the steps of one run before reading a
 profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
 
+## Bytes eight at a time: the integers (2026-12-28)
+
+The encoders of the integers went one value at a time where the values of a chunk are side by side
+in memory. Per call, in nanoseconds, container (one block is 1,024 values):
+
+| kernel | before | after |
+|---|---|---|
+| pack a block of `u8` in 4 bits, in 5 | 870, 1,337 | 93, 117 |
+| pack a block of `u16` in 9 bits, in 12 | 1,868, 1,962 | 292, 314 |
+| pack a block of `u32` in 17 bits | 2,087 | 603 |
+| pack a block of `u64` in 21 bits, in 45 | 1,504, 2,228 | 1,071, 1,365 |
+
+- **Bit-packing**: a row of a block is 16 words of 64 bits whatever the type, so a shift moves 8
+  bytes, 4 `u16` or 2 `u32` at once, once the bits that would go to the next value are masked.
+  The words are written where they go, not in a table that is then copied. A register for each lane, which spares
+  the reads and writes of the row, was three times slower than that: the loop has a branch a value.
+- **The values that do not fit** are counted by the histogram that chose the width, not again.
+- **The histogram of the widths** fills four tables in turn, like the one of the bytes: −30 %.
+- **The runs** only have to be long enough: the count stops at the run that is one too many, which on the
+  bytes of a uuid is after a quarter of them.
+- **A dictionary of bytes** knows its values first (which bytes there are), so the rows only go
+  through a table of 256: no branch, and the codes are written in one byte at once.
+
+Whole files, pairs in turn, the bytes of the 18 files (6 files, 3 modes) the same:
+`dbbat_narrow/write_default` −18 % at 1 thread and −9 % at 4, `gen16/write_default` −6 % and −6 %,
+`tpch_lineitem/write_default` −5 % and −4 %, the others under the noise.
+
 ## The uuids of a file, compressed a column after the other (2026-12-18)
 
 `dbbat_narrow/write_default` was the second worst ratio of the CI table of `bf77eeb` at 4
