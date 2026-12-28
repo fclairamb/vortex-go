@@ -96,17 +96,17 @@ func (n *Node) fsstCurrent(t DType, m *message, lp PType, tbl *symbolTable, rows
 	if err != nil {
 		return nil, err
 	}
-	lens, err := n.denseChild(0, "uncompressed lengths", lp, rows)
+	lens, err := n.denseChild(0, "uncompressed lengths", lp, rows, n.lo, n.cnt)
 	if err != nil {
 		return nil, err
 	}
-	offs, err := n.denseChild(1, "codes offsets", cp, rows+1)
+	offs, err := n.denseChild(1, "codes offsets", cp, rows+1, n.lo, n.cnt+1)
 	if err != nil {
 		return nil, err
 	}
 	ar := n.ctx.opt.Arena
-	a := &Array{Type: t, Len: rows}
-	a.Starts, a.Ends = ar.Ints(rows, false), ar.Ints(rows, false)
+	a := &Array{Type: t, Len: n.cnt}
+	a.Starts, a.Ends = ar.Ints(n.cnt, false), ar.Ints(n.cnt, false)
 	if !fillInts(a.Ends, lens.Data, lp) {
 		_, err := toInts(nil, lens, "uncompressed lengths", lp, nil)
 		return nil, err
@@ -116,7 +116,7 @@ func (n *Node) fsstCurrent(t DType, m *message, lp PType, tbl *symbolTable, rows
 		return nil, err
 	}
 	if n.NumChildren() == 3 {
-		if a.Validity, err = n.Validity(2, rows); err != nil {
+		if a.Validity, err = n.validityPart(2, rows); err != nil {
 			return nil, err
 		}
 	}
@@ -126,11 +126,11 @@ func (n *Node) fsstCurrent(t DType, m *message, lp PType, tbl *symbolTable, rows
 	// lengths, the rows are decoded one by one, to say which one is wrong.
 	if tbl.bulk(a.Data, codes[first:last]) != total {
 		offsets, _ := toInts(nil, offs, "codes offsets", cp, nil) // fsstRows checked them
-		ulen := make([]int, rows)
+		ulen := make([]int, n.cnt)
 		for i := range ulen {
 			ulen[i] = a.Ends[i] - a.Starts[i]
 		}
-		if err := tbl.decode(a.Data, a.Starts, a.Ends, codes, offsets[:rows], offsets[1:], ulen); err != nil {
+		if err := tbl.decode(a.Data, a.Starts, a.Ends, codes, offsets[:n.cnt], offsets[1:], ulen); err != nil {
 			return nil, err
 		}
 	}
@@ -208,9 +208,10 @@ func fsstRowError[O integer](ends []int, offs []O, n, per int) error {
 	return fmt.Errorf("offset %d is past the %d elements", prev, n)
 }
 
-// denseChild decodes child i of the node as rows integers of type p with no null.
-func (n *Node) denseChild(i int, what string, p PType, rows int) (*Array, error) {
-	a, err := n.Child(i, DType{Kind: Prim, PType: p}, rows)
+// denseChild decodes the cnt rows from row lo of child i of the node, integers of type p with no
+// null.
+func (n *Node) denseChild(i int, what string, p PType, rows, lo, cnt int) (*Array, error) {
+	a, err := n.childRange(i, DType{Kind: Prim, PType: p}, rows, lo, cnt)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", what, err)
 	}

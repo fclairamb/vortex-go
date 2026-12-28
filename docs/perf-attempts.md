@@ -705,6 +705,44 @@ size they run at: print the sizes before the profile of a quadratic loop.*
   gathered. The allocator still gives 87% of the bytes, 48 MB a scan; the headers that a kept
   batch copies, and its picked rows, about 2 MB.
 
+## A range of the rows of a segment (2026-12-28)
+
+`gen16/scan_range` was the worst ratio to the reference of the scans, 1.5 to 1.8 at 1 thread. What the
+scan read, segment by segment: 100,000 rows of 16 columns, in segments of 32,768 to 1,000,000 rows.
+
+- `vortex.alprd`, the encoding of two columns of floats, had no way to decode some rows only: 786,000 rows
+  were decoded for the 200,000 read.
+- A segment of which more than half was read (`partRatio`) was decoded whole.
+- The others were decoded by the rows path, which is made for the few rows a filter keeps: a list
+  of the rows, the validity bit by bit, the codes of the strings gathered one by one, the dictionary read
+  again for each batch. And by the goroutine of the scan, one segment after the other, whatever
+  the number of threads.
+
+A decoder is now asked for a range (`Node.lo`, `Node.cnt`, `array.DecodeRange`), and it is the
+same decoder and the same loops as for the whole segment: the blocks of 1,024 integers that the range
+touches, the codes between the first and the last string. The ones that do not know about it
+(Pco, zstd, run-end…) decode every row, and the range is cut from it, at any level of the tree. The loader does it
+ahead, in parallel, as it does for the whole segments. `partRatio` is gone: the range is always the
+cheapest. The rows path stays for the filters, and has ALP-RD.
+
+Pairs in turn, container, medians, files read then mapped:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/scan_range` | 9.6 → 6.8 ms (−29 %) | 3.9 → 2.1 ms (−44 %) |
+| `gen16/scan_range`, mapped | 6.7 → 3.8 ms (−44 %) | 6.0 → 3.7 ms (−38 %) |
+| `tpch_lineitem/scan_range` | 0.78 → 0.53 ms (−32 %) | 0.91 → 0.58 ms (−36 %) |
+| `tpch_lineitem/scan_range`, mapped | 0.52 → 0.31 ms (−40 %) | 0.72 → 0.40 ms (−45 %) |
+
+ALP-RD in the rows path alone was −17 % at 1 thread and **+6 to +9 % at 4**: the whole segments it
+no longer decoded were decoded by the 4 threads, its rows by one.
+
+*Lesson: the table of the encodings that block a path (attempt 1) said `vortex.alprd` "for a filter"
+only. It blocked the range too: count the rows decoded against the rows read, not only the encodings.*
+
+Still whole for a range: Pco (its pages could be skipped), zstd (its frames), delta, run-end,
+and the bytes of a segment, which are read whole.
+
 ## The cores of a small write (2026-12-17)
 
 On the CI table of that day (`bf77eeb`), the worst ratio was `tpch_lineitem/write_compact`

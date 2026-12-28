@@ -50,8 +50,8 @@ func decodeDateTimeParts(n *Node, t DType, rows int) (*Array, error) {
 		}
 	}
 	ticks := int64(t.Ticks)
-	out := &Array{Type: t, Len: rows, Validity: validity, Data: make([]byte, 8*rows)}
-	for i := range rows {
+	out := &Array{Type: t, Len: n.cnt, Validity: validity, Data: make([]byte, 8*n.cnt)}
+	for i := range n.cnt {
 		v := parts[0][i]*secondsPerDay*ticks + parts[1][i]*ticks + parts[2][i]
 		binary.LittleEndian.PutUint64(out.Data[8*i:], uint64(v))
 	}

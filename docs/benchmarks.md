@@ -280,7 +280,9 @@ What the reader does to stay close to the reference, so that a change does not u
   place of sharing them through the pool: a filter that keeps few rows decodes into the same
   memory from one batch to the next, and a buffer too small for what the arena decodes now
   is dropped, not kept for ever;
-- the rows path of a segment, the one a filter or a range reads some rows only through,
+- a range of rows is decoded without the rest of its segments: the blocks of integers and the
+  codes of the strings that it touches, by the decoders of a whole segment, ahead of the scan;
+- the rows path of a segment, the one a filter that keeps few rows reads them through,
   opens its nodes once and gives its arrays from a slab the context keeps: a segment
   decoded batch after batch allocates no node and no array once it is running. The
   reference of a FoR and the base of a sequence are read as the bits of a 64-bit integer,

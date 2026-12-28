@@ -11,12 +11,13 @@ import (
 // decodeSequence decodes vortex.sequence: metadata {base, multiplier}, two ScalarValues, no
 // buffer and no child. Value i is base + i * multiplier, wrapping at the width of the type. A
 // nullable sequence has no null.
-func decodeSequence(n *Node, t DType, rows int) (*Array, error) {
+func decodeSequence(n *Node, t DType, _ int) (*Array, error) {
 	width, base, step, err := n.sequenceParts(t)
 	if err != nil {
 		return nil, err
 	}
-	a := &Array{Type: t, Len: rows, Data: n.ctx.opt.Arena.Bytes(rows*width, false)}
+	base += uint64(n.lo) * step
+	a := &Array{Type: t, Len: n.cnt, Data: n.ctx.opt.Arena.Bytes(n.cnt*width, false)}
 	switch width {
 	case 1:
 		fillSequence(a.Data, base, step)

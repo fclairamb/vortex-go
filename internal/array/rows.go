@@ -8,8 +8,8 @@ import (
 )
 
 // The rows of an array can be decoded without the others, when its encodings let a value be
-// read at its place: a filter that keeps few rows, or a range of rows, then pays for the rows
-// it returns, not for the segment.
+// read at its place: a filter that keeps few rows then pays for the rows it returns, not for
+// the segment. DecodeRange is for rows that follow each other, and costs less for each.
 
 // The encodings whose rows are decoded some at a time.
 const (
@@ -18,6 +18,7 @@ const (
 	idFoR          = "fastlanes.for"
 	idZigZag       = "vortex.zigzag"
 	idALP          = "vortex.alp"
+	idALPRD        = "vortex.alprd"
 	idSequence     = "vortex.sequence"
 	idExt          = "vortex.ext"
 	idDecimalParts = "vortex.decimal_byte_parts"
@@ -67,6 +68,8 @@ func (c *context) canRows(fb nodeRef) bool {
 		return true
 	case idFoR, idZigZag, idALP, idExt, idDecimalParts:
 		return child(0)
+	case idALPRD:
+		return child(0) && child(1)
 	case idFSST:
 		bufs, _ := fb.Buffers()
 		return len(bufs) == 3 && child(0) && child(1)
@@ -113,6 +116,8 @@ func (n *Node) rowsOf(id string, t DType, rows int, idx []int) (*Array, error) {
 		return n.zigZagRows(t, rows, idx)
 	case idALP:
 		return n.alpRows(t, rows, idx)
+	case idALPRD:
+		return n.alpRDRows(t, rows, idx)
 	case idSequence:
 		return n.sequenceRows(t, rows, idx)
 	case idExt:
@@ -131,7 +136,8 @@ func (n *Node) rowsOf(id string, t DType, rows int, idx []int) (*Array, error) {
 		if err := checkRows(idx, rows); err != nil {
 			return nil, err
 		}
-		return decodeConstant(n, t, len(idx))
+		n.cnt = len(idx)
+		return decodeConstant(n, t, rows)
 	}
 	return nil, errNoRows
 }
@@ -269,25 +275,13 @@ func (n *Node) bitPackedRows(t DType, rows int, idx []int) (*Array, error) {
 		clear(a.Data)
 	}
 	if m.patches != nil {
-		if err := m.patches.applyRows(a.Data, width, idx); err != nil {
+		m.patches.only(idx)
+		if err := m.patches.apply(a.Data, width); err != nil {
 			return nil, err
 		}
 	}
 	a.Validity = n.validityRows(m.valid, idx, a)
 	return a, nil
-}
-
-// applyRows is apply for an array of the rows idx only: a patch of another row is left out.
-func (p *patches) applyRows(data []byte, w int, idx []int) error {
-	for k, at := range p.index {
-		if p.values.Null(k) {
-			return patchNull(k)
-		}
-		if j, found := slices.BinarySearch(idx, at-p.offset); found {
-			copy(data[j*w:(j+1)*w], p.values.Data[k*w:])
-		}
-	}
-	return nil
 }
 
 // forRows is decodeFoR for the rows idx.
@@ -345,7 +339,35 @@ func (n *Node) alpRows(t DType, rows int, idx []int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	return out, pt.applyRows(out.Data, t.PType.Width(), idx)
+	pt.only(idx)
+	return out, pt.apply(out.Data, t.PType.Width())
+}
+
+// alpRDRows is decodeALPRD for the rows idx.
+func (n *Node) alpRDRows(t DType, rows int, idx []int) (*Array, error) {
+	m, err := n.alpRDParts(t)
+	if err != nil {
+		return nil, err
+	}
+	left, err := n.childRows(0, DType{Kind: Prim, PType: m.left, Nullable: t.Nullable}, rows, idx)
+	if err != nil {
+		return nil, err
+	}
+	right, err := n.childRows(1, rightPart(t), rows, idx)
+	if err != nil {
+		return nil, err
+	}
+	pt, err := n.leftPatches(&m, rows)
+	if err != nil {
+		return nil, err
+	}
+	if pt != nil {
+		pt.only(idx)
+	}
+	out := n.ctx.rowsArray()
+	*out = Array{Type: t, Len: len(idx), Validity: left.Validity}
+	out.Data = n.ctx.opt.Arena.Bytes(len(idx)*t.PType.Width(), false)
+	return out, joinParts(out, left, right, &m, pt)
 }
 
 // sequenceRows is decodeSequence for the rows idx.
@@ -506,14 +528,13 @@ func (n *Node) onPairRows(t DType, rows int, idx []int) (*Array, error) {
 		return nil, err
 	}
 	at := codesAt(ar, starts, ends)
-	count := len(at)
 	codes, err := n.denseRows(1, "codes", ptypes[2], codesLen, at)
 	if err != nil {
 		return nil, err
 	}
 	a.Starts, a.Ends = ar.Ints(len(idx), false), ar.Ints(len(idx), false)
 	if d.fast {
-		if a.Data = d.bulkOf(ar, codes.Data, ptypes[2], 0, count, total); a.Data != nil {
+		if a.Data = d.bulkOf(ar, codes.Data, ptypes[2], total); a.Data != nil {
 			o := 0
 			for k, l := range ulen {
 				a.Starts[k], a.Ends[k] = o, o+l

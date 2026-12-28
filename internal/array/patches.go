@@ -1,13 +1,16 @@
 package array
 
-import "fmt"
+import (
+	"fmt"
+	"slices"
+)
 
-// patches are values that replace the ones of another array: Values[k] is the value at row
-// Index[k] - offset.
+// patches are values that replace the ones of another array: value k is the one of row rows[k],
+// or of no row that is decoded when rows[k] is negative.
 type patches struct {
 	values *Array
-	index  []int
-	offset int
+	rows   []int
+	of     int // the rows of the other array
 	// children is the number of children the patches take, from the first one.
 	children int
 }
@@ -50,7 +53,7 @@ func parsePatchesMeta(b []byte) (m patchesMeta, err error) {
 // The chunk offsets only speed up a lookup, they are not read. Every index is checked against
 // the rows of the array.
 func (n *Node) patchesChild(m patchesMeta, first int, t DType, rows int) (*patches, error) {
-	p := &patches{offset: m.offset, children: 2}
+	p := &patches{of: rows, children: 2}
 	if m.chunkOffsets {
 		p.children = 3
 	}
@@ -58,13 +61,14 @@ func (n *Node) patchesChild(m patchesMeta, first int, t DType, rows int) (*patch
 		return nil, fmt.Errorf("patches need %d children from child %d, the node has %d", p.children, first, n.NumChildren())
 	}
 	var err error
-	if p.index, err = n.ints(first, "patch indices", m.indices, m.length); err != nil {
+	if p.rows, err = n.ints(first, "patch indices", m.indices, m.length); err != nil {
 		return nil, err
 	}
-	for k, i := range p.index {
+	for k, i := range p.rows {
 		if i < m.offset || i-m.offset >= rows {
 			return nil, fmt.Errorf("patch %d is at index %d, offset %d, in an array of %d rows", k, i, m.offset, rows)
 		}
+		p.rows[k] = i - m.offset
 	}
 	if p.values, err = n.Child(first+1, t, m.length); err != nil {
 		return nil, fmt.Errorf("patch values: %w", err)
@@ -72,20 +76,44 @@ func (n *Node) patchesChild(m patchesMeta, first int, t DType, rows int) (*patch
 	return p, nil
 }
 
-// patchNull is the error of a patch whose value is null.
-func patchNull(k int) error { return fmt.Errorf("patch %d is null", k) }
+// within makes the patches the ones of an array that has the n rows from row lo only.
+func (p *patches) within(lo, n int) {
+	if lo == 0 && n == p.of {
+		return
+	}
+	for k, i := range p.rows {
+		if i -= lo; i >= n {
+			i = -1
+		}
+		p.rows[k] = i
+	}
+}
 
-// row is the row of the array patch k replaces.
-func (p *patches) row(k int) int { return p.index[k] - p.offset }
+// only makes the patches the ones of an array that has the rows idx only, in that order.
+func (p *patches) only(idx []int) {
+	if n := len(idx); n > 0 && idx[n-1]-idx[0] == n-1 {
+		p.within(idx[0], n) // rows that follow each other
+		return
+	}
+	for k, i := range p.rows {
+		j, found := slices.BinarySearch(idx, i)
+		if !found {
+			j = -1
+		}
+		p.rows[k] = j
+	}
+}
 
 // apply overwrites the rows of the integers in data, w bytes each, with the patch values. A
 // patch value must not be null.
 func (p *patches) apply(data []byte, w int) error {
-	for k := range p.index {
+	for k, i := range p.rows {
 		if p.values.Null(k) {
-			return patchNull(k)
+			return fmt.Errorf("patch %d is null", k)
 		}
-		copy(data[p.row(k)*w:], p.values.Data[k*w:(k+1)*w])
+		if i >= 0 {
+			copy(data[i*w:], p.values.Data[k*w:(k+1)*w])
+		}
 	}
 	return nil
 }

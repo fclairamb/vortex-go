@@ -52,7 +52,10 @@ type Node struct {
 	buffers  []uint16
 	rowKids  []rowKid // the children opened for the rows path, kept from one Decode to the next
 	children fbs.List[fbs.ArrayNode]
-	inline   [4]uint16 // where buffers is, for a node of at most 4 buffers
+	// The node is decoded for the cnt rows from row lo of the array. A decoder that knows how
+	// returns these rows, the others return every row of the array (see decodeWith).
+	lo, cnt int
+	inline  [4]uint16 // where buffers is, for a node of at most 4 buffers
 }
 
 // rowKid is a child opened for the rows path: its encoding and its node, read once.
@@ -73,7 +76,8 @@ func (c *context) rowsArray() *Array {
 	return a
 }
 
-// Decoder builds the array of the given type and number of rows from a node.
+// Decoder builds the array of the given type and number of rows from a node, or the rows of it
+// that the node is decoded for.
 type Decoder func(n *Node, t DType, rows int) (*Array, error)
 
 // decoders is the table of the decoders, by identifier of encoding. It is built once, and
@@ -139,11 +143,18 @@ var _ = edition.Register(edition.KindArray, Encodings)
 // the length of the flatbuffer. specs are the array specs of the footer, rows the number of
 // rows and t the type the array must have.
 func Decode(seg []byte, specs []string, t DType, rows int, opt Options) (*Array, error) {
+	return DecodeRange(seg, specs, t, rows, 0, rows, opt)
+}
+
+// DecodeRange is Decode for the n rows from row lo only, which are rows of the array. The
+// encodings whose rows have a known place do not decode the others: the blocks of integers
+// before and after, the codes of the other strings. What is wrong in them is not reported.
+func DecodeRange(seg []byte, specs []string, t DType, rows, lo, n int, opt Options) (*Array, error) {
 	ctx, root, err := open(seg, specs, opt)
 	if err != nil {
 		return nil, err
 	}
-	return ctx.decode(root, "", t, rows)
+	return ctx.decodeWith(root, "", t, rows, lo, n, nil)
 }
 
 // nodeRef is a node of the tree of a serialized array, not read yet.
@@ -220,13 +231,10 @@ func (c *context) spec(fb fbs.ArrayNode) (string, error) {
 	return c.specs[enc], nil
 }
 
-func (c *context) decode(fb fbs.ArrayNode, path string, t DType, rows int) (*Array, error) {
-	return c.decodeWith(fb, path, t, rows, nil)
-}
-
-// decodeWith is decode with f, when it is not nil, in place of the decoder of the encoding of
-// fb: a parent that knows the encoding of its child decodes it its own way.
-func (c *context) decodeWith(fb fbs.ArrayNode, path string, t DType, rows int, f Decoder) (*Array, error) {
+// decodeWith decodes the cnt rows from row lo of the node fb, an array of that many rows, with
+// f, when it is not nil, in place of the decoder of the encoding of fb: a parent that knows the
+// encoding of its child decodes it its own way.
+func (c *context) decodeWith(fb fbs.ArrayNode, path string, t DType, rows, lo, cnt int, f Decoder) (*Array, error) {
 	id, n, err := c.node(fb, path, rows)
 	if err != nil {
 		return nil, err
@@ -234,9 +242,13 @@ func (c *context) decodeWith(fb fbs.ArrayNode, path string, t DType, rows int, f
 	if f == nil {
 		f = c.table[id]
 	}
+	n.lo, n.cnt = lo, cnt
 	a, err := f(n, t, rows)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", id, err)
+	}
+	if a.Len != cnt { // the decoder gives every row
+		a = a.Slice(lo, cnt)
 	}
 	return a, nil
 }
@@ -309,6 +321,16 @@ func (n *Node) Child(i int, t DType, rows int) (*Array, error) {
 	return n.child(i, n.path, t, rows)
 }
 
+// childRange decodes the cnt rows from row lo of child i, an array of type t of that many rows.
+func (n *Node) childRange(i int, t DType, rows, lo, cnt int) (*Array, error) {
+	return n.ctx.decodeWith(n.childRef(i), n.path, t, rows, lo, cnt, nil)
+}
+
+// childPart decodes the rows of child i, of type t, that the node is decoded for.
+func (n *Node) childPart(i int, t DType, rows int) (*Array, error) {
+	return n.childRange(i, t, rows, n.lo, n.cnt)
+}
+
 // ChildEncoding is the identifier of the encoding that Child decodes child i with, "" when the
 // footer has none for it.
 func (n *Node) ChildEncoding(i int) string {
@@ -318,7 +340,7 @@ func (n *Node) ChildEncoding(i int) string {
 }
 
 func (n *Node) child(i int, path string, t DType, rows int) (*Array, error) {
-	return n.ctx.decode(n.childRef(i), path, t, rows)
+	return n.ctx.decodeWith(n.childRef(i), path, t, rows, 0, rows, nil)
 }
 
 // childRef is child i of the node, which the node has: a child that cannot be read is an
@@ -345,6 +367,15 @@ func (n *Node) Field(i int, name string, t DType, rows int) (*Array, error) {
 // Validity decodes child i as the validity of an array of the given number of rows.
 func (n *Node) Validity(i, rows int) (*Bitmap, error) {
 	a, err := n.Child(i, DType{Kind: Bool}, rows)
+	if err != nil {
+		return nil, fmt.Errorf("validity: %w", err)
+	}
+	return &a.Bits, nil
+}
+
+// validityPart is Validity for the rows that the node is decoded for.
+func (n *Node) validityPart(i, rows int) (*Bitmap, error) {
+	a, err := n.childPart(i, DType{Kind: Bool}, rows)
 	if err != nil {
 		return nil, fmt.Errorf("validity: %w", err)
 	}

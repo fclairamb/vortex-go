@@ -53,9 +53,6 @@ type unit struct {
 	// late is set for a column that a filter does not read: when the filter keeps few rows,
 	// the unit is read ahead and not decoded, and the scan decodes the rows kept.
 	late bool
-	// part is set when the scan reads a part of the rows of the segment only: the unit is read
-	// ahead and not decoded, and the scan decodes the rows it reads.
-	part bool
 }
 
 type unitState uint8
@@ -387,10 +384,10 @@ func (l *loader) prefetch() {
 }
 
 // lazy reports whether the segment seg of the unit is left as it is, for the scan to decode
-// the rows it reads: the scan reads some of its rows only, and its encodings decode some rows
+// the rows it reads: the filter keeps few of its rows, and its encodings decode some rows
 // only. A segment that cannot be opened is left to the scan too, which reports it.
 func (u *unit) lazy(l *loader, seg []byte) bool {
-	if !u.part && (!u.late || !l.sparse.Load()) {
+	if !u.late || !l.sparse.Load() {
 		return false
 	}
 	open, err := array.OpenRows(seg, u.fl.f.arrayEncodings, u.fl.opt)

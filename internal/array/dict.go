@@ -29,7 +29,7 @@ func decodeDict(n *Node, t DType, rows int) (*Array, error) {
 	if meta.hasVarint[3] {
 		ct.Nullable = meta.varint[3] != 0
 	}
-	codes, err := n.Child(0, ct, rows)
+	codes, err := n.childPart(0, ct, rows)
 	if err != nil {
 		return nil, fmt.Errorf("codes: %w", err)
 	}
