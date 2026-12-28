@@ -2,8 +2,10 @@ package vortex
 
 import (
 	"encoding/binary"
+	"slices"
 
 	"github.com/fclairamb/vortex-go/internal/flatbuf"
+	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
 // The dictionary layout (vortex-layout/src/layouts/dict/writer.rs): a column of numbers,
@@ -51,28 +53,80 @@ func (c *column) decide(w *Writer, lo, hi int) {
 		return
 	}
 	seen := newCodeTable(c.buf.kind != dPrim)
-	var vals [][]byte // the distinct strings, by code
-	nulls := false
-	for i := lo; i < hi; i++ {
-		switch key := dictKey(c, i); {
-		case c.t.nullable && c.buf.nulls[i]:
-			nulls = true
-		case c.buf.kind == dPrim:
-			id := numberBits(key)
-			if code, slot := seen.number(id); code < 0 {
-				seen.put(slot, id)
-			}
-		default:
-			if code, slot, id := seen.str(vals, key); code < 0 {
-				seen.put(slot, id)
-				vals = append(vals, key)
+	var nulls []bool
+	if c.t.nullable {
+		nulls = c.buf.nulls[lo:hi]
+	}
+	var few bool
+	switch b, w := c.buf, numberWidth(c.buf.pk); {
+	case b.kind == dBytes:
+		few = fewBytes(&seen, b.bins[lo:hi], nulls)
+	case w == 1:
+		few = fewNumbers(&seen, b.raw[lo:hi], nulls)
+	case w == 2:
+		few = fewNumbers(&seen, unsafex.Slice[uint16](b.raw)[lo:hi], nulls)
+	case w == 4:
+		few = fewNumbers(&seen, unsafex.Slice[uint32](b.raw)[lo:hi], nulls)
+	default:
+		few = fewNumbers(&seen, unsafex.Slice[uint64](b.raw)[lo:hi], nulls)
+	}
+	if few {
+		c.startDict()
+	}
+}
+
+// codeStep is the rows that are looked at together, to see whether they are all equal to the row
+// before: many columns are constant, or nearly.
+const codeStep = 64
+
+// allEqual says whether all the values of v are x.
+func allEqual[T unsafex.Unsigned](v []T, x T) bool {
+	var diff T
+	for _, y := range v {
+		diff |= x ^ y
+	}
+	return diff == 0
+}
+
+// fewNumbers says whether fewer than half of the values of v are distinct, a null counting as a
+// value. t is an empty table.
+func fewNumbers[T unsafex.Unsigned](t *codeTable, v []T, nulls []bool) bool {
+	null := 0
+	for lo := 0; lo < len(v); lo += codeStep {
+		part := v[lo:min(lo+codeStep, len(v))]
+		if lo > 0 && nulls == nil && allEqual(part, v[lo-1]) {
+			continue
+		}
+		for i, x := range part {
+			if isNull(nulls, lo+i) {
+				null = 1
+			} else if code, slot := t.number(uint64(x)); code < 0 {
+				t.put(slot, uint64(x))
 			}
 		}
-		if 2*(len(seen.ids)+boolInt(nulls)) >= hi-lo {
-			return
+		if 2*(len(t.ids)+null) >= len(v) {
+			return false
 		}
 	}
-	c.startDict()
+	return true
+}
+
+// fewBytes is fewNumbers for strings.
+func fewBytes(t *codeTable, v [][]byte, nulls []bool) bool {
+	null := 0
+	var vals [][]byte // the distinct strings, by code
+	for i, x := range v {
+		if isNull(nulls, i) {
+			null = 1
+		} else if code, slot, id := t.str(vals, x); code < 0 {
+			t.put(slot, id)
+			vals = append(vals, x)
+		}
+		if 2*(len(t.ids)+null) >= len(v) {
+			return false
+		}
+	}
+	return true
 }
 
 // startDict makes the column a dictionary.
@@ -81,20 +135,10 @@ func (c *column) startDict() {
 	c.dict = &dictEnc{nullCode: -1, width: c.codeWidth(), tab: newCodeTable(c.buf.kind != dPrim)}
 }
 
-// dictKey is the bytes that make the value of row i.
+// dictKey is the bytes of the number of row i.
 func dictKey(c *column, i int) []byte {
-	if c.buf.kind == dBytes {
-		return c.buf.bins[i]
-	}
 	w := numberWidth(c.buf.pk)
 	return c.buf.raw[i*w : (i+1)*w]
-}
-
-// numberBits is the bits of a number of at most 8 bytes, little-endian.
-func numberBits(key []byte) uint64 {
-	var b [8]byte
-	copy(b[:], key)
-	return binary.LittleEndian.Uint64(b[:])
 }
 
 // dictEnc is the run being built.
@@ -111,30 +155,6 @@ type dictEnc struct {
 	bytes    int       // the size of the values
 	rows     int       // the rows of the run
 	width    int       // the bytes of a code
-}
-
-// code returns the code of row i of the buffer, and false when the run is full: the value
-// is not in it and there is no room. The first value of a run is always taken.
-func (d *dictEnc) code(c *column, i int) (int, bool) {
-	if c.t.nullable && c.buf.nulls[i] {
-		if d.nullCode >= 0 {
-			return d.nullCode, true
-		}
-		return d.add(c, nil, true, 0, 0)
-	}
-	key := dictKey(c, i)
-	var code, slot int
-	var id uint64
-	if c.buf.kind == dPrim {
-		id = numberBits(key)
-		code, slot = d.tab.number(id)
-	} else {
-		code, slot, id = d.tab.str(d.vals, key)
-	}
-	if code >= 0 {
-		return code, true
-	}
-	return d.add(c, key, false, slot, id)
 }
 
 // add adds a value, when the run has room for it: the slot and the id of the table that
@@ -162,7 +182,7 @@ func (d *dictEnc) add(c *column, key []byte, null bool, slot int, id uint64) (in
 		}
 	}
 	if c.buf.kind == dPrim {
-		d.raw = append(d.raw, make([]byte, numberWidth(c.buf.pk))...)
+		d.raw = append(d.raw, make([]byte, numberWidth(c.buf.pk))...) // null is a zero
 		copy(d.raw[len(d.raw)-len(key):], key)
 	} else {
 		d.vals = append(d.vals, copyBytes(&d.arena, key))
@@ -177,22 +197,90 @@ func (d *dictEnc) add(c *column, key []byte, null bool, slot int, id uint64) (in
 // whose code fills a chunk of codes; otherwise the row it stopped at does not fit the run. It
 // only touches the column.
 func (d *dictEnc) codeRows(c *column, lo, hi int) (next int, full bool) {
-	for i := lo; i < hi; i++ {
-		code, ok := d.code(c, i)
-		if !ok {
-			return i, false
-		}
-		if d.width == 1 {
-			d.codes = append(d.codes, byte(code))
-		} else {
-			d.codes = binary.LittleEndian.AppendUint16(d.codes, uint16(code))
-		}
-		d.rows++
-		if len(d.codes) >= chunkBytes {
-			return i + 1, true
-		}
+	at := len(d.codes)
+	hi = min(hi, lo+(chunkBytes-at+d.width-1)/d.width) // the rows whose codes the chunk has room for
+	d.codes = slices.Grow(d.codes, (hi-lo)*d.width)
+	out, b := d.codes[at:at+(hi-lo)*d.width], c.buf
+	switch w := numberWidth(b.pk); {
+	case b.kind == dBytes:
+		next = d.codeBytes(c, out, lo, hi)
+	case w == 1:
+		next = codeNumbers(d, c, b.raw, out, lo, hi)
+	case w == 2:
+		next = codeNumbers(d, c, unsafex.Slice[uint16](b.raw), out, lo, hi)
+	case w == 4:
+		next = codeNumbers(d, c, unsafex.Slice[uint32](b.raw), out, lo, hi)
+	default:
+		next = codeNumbers(d, c, unsafex.Slice[uint64](b.raw), out, lo, hi)
 	}
-	return hi, false
+	d.rows += next - lo
+	d.codes = d.codes[:at+(next-lo)*d.width]
+	return next, len(d.codes) >= chunkBytes
+}
+
+// codeNumbers writes to out the codes of the rows lo to hi of v, the numbers of the buffer, up to
+// the first one that the run has no room for, which it returns, hi when there is none. The first
+// value of a run is always taken.
+func codeNumbers[T unsafex.Unsigned](d *dictEnc, c *column, v []T, out []byte, lo, hi int) int {
+	nulls := c.buf.nulls
+	code := 0
+	for i := lo; i < hi; i++ {
+		if (i-lo)%codeStep == 0 && i > lo && nulls == nil && allEqual(v[i:min(i+codeStep, hi)], v[i-1]) {
+			for end := min(i+codeStep, hi); i < end; i++ {
+				putCode(out, d.width, i-lo, code)
+			}
+			i--
+			continue
+		}
+		ok := true
+		if isNull(nulls, i) {
+			if code = d.nullCode; code < 0 {
+				code, ok = d.add(c, nil, true, 0, 0)
+			}
+		} else {
+			var slot int
+			if code, slot = d.tab.number(uint64(v[i])); code < 0 {
+				code, ok = d.add(c, dictKey(c, i), false, slot, uint64(v[i]))
+			}
+		}
+		if !ok {
+			return i
+		}
+		putCode(out, d.width, i-lo, code)
+	}
+	return hi
+}
+
+// codeBytes is codeNumbers for the strings of the buffer.
+func (d *dictEnc) codeBytes(c *column, out []byte, lo, hi int) int {
+	for i := lo; i < hi; i++ {
+		code, ok := d.nullCode, true
+		if isNull(c.buf.nulls, i) {
+			if code < 0 {
+				code, ok = d.add(c, nil, true, 0, 0)
+			}
+		} else {
+			var slot int
+			var id uint64
+			if code, slot, id = d.tab.str(d.vals, c.buf.bins[i]); code < 0 {
+				code, ok = d.add(c, c.buf.bins[i], false, slot, id)
+			}
+		}
+		if !ok {
+			return i
+		}
+		putCode(out, d.width, i-lo, code)
+	}
+	return hi
+}
+
+// putCode writes the code number i of out.
+func putCode(out []byte, width, i, code int) {
+	if width == 1 {
+		out[i] = byte(code)
+	} else {
+		binary.LittleEndian.PutUint16(out[2*i:], uint16(code))
+	}
 }
 
 // encodeDict ends the coding of the rows of the buffer up to hi, which prepare began: it writes

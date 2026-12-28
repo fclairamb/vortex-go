@@ -2,7 +2,9 @@ package vortex
 
 import (
 	"bytes"
+	"encoding/binary"
 	"hash/maphash"
+	"math/rand/v2"
 )
 
 // codeTable finds the code of a value of the run of a dictionary: open addressing with linear
@@ -13,6 +15,8 @@ type codeTable struct {
 	slots []uint32
 	ids   []uint64 // by code: the bits of a number, the hash of a string; 0 for null
 	seed  maphash.Seed
+	odd   uint64 // two random numbers of the hash of the short strings, the first one odd
+	salt  uint64
 	shift uint8 // 64 minus the bits of the index of a slot
 	strs  bool  // the values are strings: an id is their hash
 }
@@ -24,7 +28,7 @@ const fib = 0x9E3779B97F4A7C15
 const minSlots = 64
 
 func newCodeTable(strs bool) codeTable {
-	t := codeTable{strs: strs, seed: maphash.MakeSeed()}
+	t := codeTable{strs: strs, seed: maphash.MakeSeed(), odd: rand.Uint64() | 1, salt: rand.Uint64()}
 	t.size(minSlots)
 	return t
 }
@@ -66,20 +70,35 @@ func (t *codeTable) number(id uint64) (code, slot int) {
 	}
 }
 
-// str returns the code of the string v, or -1 and the slot where it goes, and its hash.
+// str returns the code of the string v, or -1 and the slot where it goes, and its id.
 // vals holds the strings of the run, by code.
 func (t *codeTable) str(vals [][]byte, v []byte) (code, slot int, id uint64) {
-	id = maphash.Bytes(t.seed, v)
+	id = t.id(v)
 	mask := len(t.slots) - 1
 	for i := int(id >> t.shift); ; i = (i + 1) & mask {
 		s := t.slots[i]
 		if s == 0 {
 			return -1, i, id
 		}
-		if t.ids[s-1] == id && bytes.Equal(vals[s-1], v) {
+		// Two strings of 8 bytes or less with the same id and the same length are the same.
+		if t.ids[s-1] == id && len(vals[s-1]) == len(v) && (len(v) <= 8 || bytes.Equal(vals[s-1], v)) {
 			return int(s - 1), i, id
 		}
 	}
+}
+
+// id is the hash of the string v. For one of up to 8 bytes it is its bytes as a number, times an
+// odd number: two of them have the same id only when one is the other with zeroes at its end.
+func (t *codeTable) id(v []byte) uint64 {
+	n := len(v)
+	if n <= 8 {
+		return prefix(v) * t.odd
+	}
+	if n <= 16 {
+		h := (binary.LittleEndian.Uint64(v) ^ t.salt) * t.odd
+		return (h ^ h>>32 ^ binary.LittleEndian.Uint64(v[n-8:])) * t.odd
+	}
+	return maphash.Bytes(t.seed, v)
 }
 
 // put gives the next code to the value of this id, which goes to the slot number or str

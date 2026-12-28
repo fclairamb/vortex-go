@@ -952,6 +952,43 @@ add the case before the path.
 *Lesson: "compressed in" and "drain" were 33 ms apart. When the parallel step of a pipeline
 is fast, time the step after it.*
 
+## The checks, the statistics and the codes of a write, by words (2026-12-28)
+
+What a write does before any compression, all there is under `None`: check the rows of the caller, find the
+smallest and the largest value of each zone, choose a dictionary and code its rows. For strings each
+was a call of the runtime a row, for the others a switch on the type a row.
+
+- **UTF-8**: a string is first looked at 8 bytes at a time for a byte over 127, its end with the 8 bytes
+  before it. 4 to 8 ns a string in place of 15 to 26 for 6 to 30 bytes; `utf8.Valid` only sees the others.
+- **The smallest and the largest string**: the first 8 bytes as one big-endian number, then the 8 next ones,
+  then `bytes.Compare`. Random strings 7.4 → 2.6 ns a row; the ones that start the same (URLs) go from 7
+  to 13.
+- **The code of a string**: a string of up to 8 bytes is that same number, so its code is found without
+  a hash of the runtime nor a comparison of bytes; up to 16 bytes the hash is two products by secret numbers.
+- **The code of a number**: a loop per type, and 64 rows equal to the one before are seen at once:
+  half of the columns of `clickbench_hits` are constant.
+- **Booleans**: the range stops when both are met. It compared every row through a switch, 11 %
+  of `gen16/write_none`.
+- **Decimals** of up to 18 digits: the words over the value are checked for all the rows, with no branch.
+
+Pairs in turn, container, the bytes of the 18 files the same:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/write_none` | 398 → 206 ms | 218 → 160 ms |
+| `tpch_lineitem/write_none` | −27 % | −18 % |
+| `clickbench_hits/write_none` | −39 % | −20 % |
+| `tpch_lineitem/write_default` | −16 % | −10 % |
+| `gen16/write_default` | nothing to −6 % | −7 % |
+| the others under `Default` | nothing to −4 % | −3 to −5 % |
+
+What did not pay, for the strings that start the same: to keep how many bytes the smallest and
+the largest share, which a sorted column changes at every row, and to guess it from three rows,
+which made the random ones slower.
+
+*Lesson: comparing the hash of all the files with the ones `main` writes found what no test did, the
+bytes a caller leaves in a null row going to the values of the dictionary. There is a test now.*
+
 ## Open decisions, waiting on the owner
 
 1. **What `None` promises.** Keeping dictionaries and zone statistics (small files) or dropping
