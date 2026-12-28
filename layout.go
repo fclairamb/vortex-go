@@ -105,6 +105,7 @@ type flat struct {
 	sel   *array.Arena // the buffers of the rows takeSel returned last
 	slot  array.Array  // the rows take returns
 	rows  int          // the rows of the segment
+	first int          // the first row that the scan reads, and the one that arr starts at
 	pos   int
 	end   int
 	seg   uint32
@@ -118,22 +119,19 @@ func (f *File) newFlat(l *layoutNode, t array.DType, opt array.Options, path str
 	if l.rowCount > maxFlatRows {
 		return nil, badLayout("a flat layout of %d rows, at most %d", l.rowCount, maxFlatRows)
 	}
-	return &flat{f: f, t: t, opt: opt, path: path, seg: l.segments[0], rows: int(l.rowCount), pos: lo, end: hi}, nil
+	return &flat{f: f, t: t, opt: opt, path: path, seg: l.segments[0], rows: int(l.rowCount),
+		first: lo, pos: lo, end: hi}, nil
 }
 
 // maxFlatRows is the most rows of a flat layout. A flat is decoded whole, so its rows bound
 // the memory of a scan. The reference writer cuts its chunks at 1 MiB, 8 Mi rows of booleans.
 var maxFlatRows uint64 = 1 << 24
 
-// partRatio is the rows of a segment for one row that a scan reads from which the segment is
-// not decoded whole: the rows read are decoded, a batch at a time, when its encodings can.
-const partRatio = 2
-
 func (r *flat) avail() int { return r.end - r.pos }
 
 func (r *flat) units(base int, out *[]*unit) int {
 	if r.pos < r.end {
-		r.u = &unit{fl: r, start: base, part: (r.end-r.pos)*partRatio <= r.rows}
+		r.u = &unit{fl: r, start: base}
 		*out = append(*out, r.u)
 	}
 	return r.end - r.pos
@@ -153,12 +151,6 @@ func (r *flat) done() {
 }
 
 func (r *flat) take(n int) (*array.Array, error) {
-	if r.arr == nil && r.u != nil && r.u.part && !r.whole {
-		// The scan reads a part of the segment: its rows are decoded without the others.
-		if a, ok, err := r.decodeRows(n, nil, true); err != nil || ok {
-			return a, err
-		}
-	}
 	if r.arr == nil {
 		a, err := r.load()
 		if err != nil {
@@ -166,7 +158,7 @@ func (r *flat) take(n int) (*array.Array, error) {
 		}
 		r.arr = a
 	}
-	a := r.arr.SliceInto(&r.slot, r.pos, n)
+	a := r.arr.SliceInto(&r.slot, r.pos-r.first, n)
 	r.pos += n
 	r.done()
 	return a, nil
@@ -178,13 +170,13 @@ func (r *flat) takeSel(n int, sel []int) (*array.Array, bool, error) {
 	if r.arr != nil || r.u == nil || r.whole {
 		return nil, false, nil
 	}
-	return r.decodeRows(n, sel, false)
+	return r.decodeRows(n, sel)
 }
 
-// decodeRows decodes the rows sel of the next n rows of the segment, every one of them when
-// all is set, and moves past the n rows. It is not ok, and nothing moves, when the segment is
-// decoded already, or when one of its encodings decodes every row or none.
-func (r *flat) decodeRows(n int, sel []int, all bool) (*array.Array, bool, error) {
+// decodeRows decodes the rows sel of the next n rows of the segment, and moves past the n rows.
+// It is not ok, and nothing moves, when the segment is decoded already, or when one of its
+// encodings decodes every row or none.
+func (r *flat) decodeRows(n int, sel []int) (*array.Array, bool, error) {
 	seg, err := r.u.ld.segment(r.u)
 	if err != nil || seg == nil {
 		r.whole = true // decoded ahead: it is read as the other segments are
@@ -200,17 +192,9 @@ func (r *flat) decodeRows(n int, sel []int, all bool) (*array.Array, bool, error
 	r.sel.Release() // the rows of the batch before
 	// The rows in the segment, in the memory of the batch: none is made for a segment that
 	// is decoded already.
-	var idx []int
-	if all {
-		idx = r.sel.Ints(n, false)
-		for i := range idx {
-			idx[i] = r.pos + i
-		}
-	} else {
-		idx = r.sel.Ints(len(sel), false)
-		for k, i := range sel {
-			idx[k] = r.pos + i
-		}
+	idx := r.sel.Ints(len(sel), false)
+	for k, i := range sel {
+		idx[k] = r.pos + i
 	}
 	a, ok, err := r.u.open.Decode(r.t, r.rows, idx, r.sel)
 	if err != nil {
@@ -241,11 +225,12 @@ func (r *flat) load() (*array.Array, error) {
 
 func (r *flat) segLen() int { return int(r.f.segments[r.seg].Length) }
 
-// decode decodes the segment, in buf, into buffers of the arena ar.
+// decode decodes the rows of the segment, in buf, that the scan reads, into buffers of the arena
+// ar.
 func (r *flat) decode(buf []byte, ar *array.Arena) (*array.Array, error) {
 	opt := r.opt
 	opt.Arena = ar
-	a, err := array.Decode(buf, r.f.arrayEncodings, r.t, r.rows, opt)
+	a, err := array.DecodeRange(buf, r.f.arrayEncodings, r.t, r.rows, r.first, r.end-r.first, opt)
 	if err != nil {
 		return nil, r.decodeErr(err)
 	}

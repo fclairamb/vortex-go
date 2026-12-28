@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"math/rand/v2"
 	"runtime"
 	"slices"
 	"strings"
@@ -22,7 +23,9 @@ func selFile(t *testing.T, c Compression) []byte {
 	city, note := make([]string, n), make([]string, n)
 	x := make([]int32, n)
 	nulls := make([]bool, n)
+	r, rnd := make([]float64, n), rand.New(rand.NewPCG(7, 11))
 	for i := range n {
+		r[i] = 1 + rnd.Float64() // vortex.alprd: the sign and the exponent are the same
 		f[i] = int32(i * 7919 % 1000)
 		a[i], p[i] = int64(i)*3-50_000, float64(i%9973)/100
 		city[i] = []string{"paris", "lyon", "nantes", "lille"}[i%4]
@@ -31,10 +34,10 @@ func selFile(t *testing.T, c Compression) []byte {
 	}
 	s := NewSchema(Field{"f", Int32Type()}, Field{"a", Int64Type()}, Field{"p", Float64Type()},
 		Field{"city", Utf8Type()}, Field{"note", Utf8Type()}, Field{"n", Int32Type().AsNullable()},
-		Field{"s", StructOf(Field{"x", Int32Type()})})
+		Field{"s", StructOf(Field{"x", Int32Type()})}, Field{"r", Float64Type()})
 	var buf bytes.Buffer
 	w := NewWriter(&buf, s, WriteOptions{Compression: c})
-	if err := w.Write(Of(f), Of(a), Of(p), OfStrings(city), OfStrings(note), Of(x).Nulls(nulls), OfStruct(Of(x))); err != nil {
+	if err := w.Write(Of(f), Of(a), Of(p), OfStrings(city), OfStrings(note), Of(x).Nulls(nulls), OfStruct(Of(x)), Of(r)); err != nil {
 		t.Fatal(err)
 	}
 	if err := w.Close(); err != nil {
@@ -51,7 +54,7 @@ func TestScanKeepsFewRows(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
 	for _, comp := range []Compression{Default, None, Compact} {
 		f := openBytes(t, selFile(t, comp))
-		cols := []string{"a", "p", "city", "note", "n", "s"}
+		cols := []string{"a", "p", "city", "note", "n", "s", "r"}
 		for name, c := range map[string]struct {
 			q    Query
 			keep func(f int32, a int64) bool
@@ -172,7 +175,7 @@ func TestScanKeepsFewRowsErrors(t *testing.T) {
 // the file at the same places, in the 3 compression modes, with one thread and with several.
 func TestScanPartOfSegments(t *testing.T) {
 	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(0))
-	cols := []string{"f", "a", "p", "city", "note", "n", "s"}
+	cols := []string{"f", "a", "p", "city", "note", "n", "s", "r"}
 	for _, comp := range []Compression{Default, None, Compact} {
 		f := openBytes(t, selFile(t, comp))
 		all, err := digestOf(f, Query{}, nil, cols)

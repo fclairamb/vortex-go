@@ -19,7 +19,7 @@ func decodeDecimalBytePartsV1(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, fmt.Errorf("most significant part: %w", err)
 	}
-	return &Array{Type: t, Len: rows, Data: msp.Data, Width: p.Width(), Validity: msp.Validity}, nil
+	return &Array{Type: t, Len: n.cnt, Data: msp.Data, Width: p.Width(), Validity: msp.Validity}, nil
 }
 
 // decimalPartsType reads a vortex.decimal_byte_parts node of an array of type t, and returns

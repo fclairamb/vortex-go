@@ -9,24 +9,31 @@ func decodeBitPacked(n *Node, t DType, rows int) (*Array, error) {
 	return n.bitPackedPlus(t, rows, 0, false)
 }
 
-// bitPackedPlus decodes the fastlanes.bitpacked node n, plus ref, wrapping, when add is set: a
-// fastlanes.for over it, whose reference is added as the blocks are unpacked, as the
-// reference reader does. It is added after them when there are patches, which are values
-// before the reference, or when the values have every bit of their type.
+// bitPackedPlus decodes the fastlanes.bitpacked node n, for the rows that it is decoded for,
+// plus ref, wrapping, when add is set: a fastlanes.for over it, whose reference is added as the
+// blocks are unpacked, as the reference reader does. It is added after them when there are
+// patches, which are values before the reference, or when the values have every bit of their
+// type.
 func (n *Node) bitPackedPlus(t DType, rows int, ref uint64, add bool) (*Array, error) {
 	m, err := n.bitPackedParts(t, rows)
 	if err != nil {
 		return nil, err
 	}
 	width := t.PType.Width()
-	a := &Array{Type: t, Len: rows, Data: n.ctx.opt.Arena.Bytes(rows*width, false), fresh: true, Validity: m.valid}
+	a := &Array{Type: t, Len: n.cnt, Data: n.ctx.opt.Arena.Bytes(n.cnt*width, false), fresh: true}
+	if a.Validity = m.valid; m.valid != nil {
+		a.vbits = m.valid.Slice(n.lo)
+		a.Validity = &a.vbits
+	}
 	fused := add && m.patches == nil && m.w < 8*width
 	var in uint64
 	if fused {
 		in = ref
 	}
-	unpackWidth(width, a.Data, m.packed, m.w, m.off, rows, in)
+	at := n.lo + m.off // the blocks before the one of the first row are left as they are
+	unpackWidth(width, a.Data, m.packed[at/blockSize*128*m.w:], m.w, at%blockSize, n.cnt, in)
 	if m.patches != nil {
+		m.patches.within(n.lo, n.cnt)
 		if err := m.patches.apply(a.Data, width); err != nil {
 			return nil, err
 		}

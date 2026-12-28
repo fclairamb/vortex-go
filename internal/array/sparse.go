@@ -43,8 +43,8 @@ func decodeSparse(n *Node, t DType, rows int) (*Array, error) {
 		return nil, err
 	}
 	idx := make([]int, rows) // 0 is the fill value, k + 1 patch k
-	for k := range pt.index {
-		idx[pt.row(k)] = k + 1
+	for k, i := range pt.rows {
+		idx[i] = k + 1
 	}
 	return withType(take(n.ctx.opt.Arena, Concat(fill.Type, []*Array{fill, pt.values}), idx), t), nil
 }

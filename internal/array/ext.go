@@ -8,7 +8,7 @@ func decodeExt(n *Node, t DType, rows int) (*Array, error) {
 	if err := n.extParts(t); err != nil {
 		return nil, err
 	}
-	return n.Child(0, *t.Storage, rows)
+	return n.childPart(0, *t.Storage, rows)
 }
 
 // extParts checks a vortex.ext node of an array of type t.

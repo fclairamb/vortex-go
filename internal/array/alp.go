@@ -45,7 +45,7 @@ func decodeALP(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := &Array{Type: t, Len: rows, Validity: ints.Validity}
+	out := &Array{Type: t, Len: n.cnt, Validity: ints.Validity}
 	out.Data = alpFloats(n.target(ints), ints.Data, t.PType, m.e, m.f)
 	if !m.hasPatches {
 		return out, nil
@@ -54,6 +54,7 @@ func decodeALP(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
+	pt.within(n.lo, n.cnt)
 	return out, pt.apply(out.Data, t.PType.Width())
 }
 
@@ -194,39 +195,45 @@ func dictCodes(dict []uint64, n uint64) ([]uint16, error) {
 // parts (u32 or u64, never null), then the patches of the left parts. The bits of a float are
 // dict[left] << right_bit_width | right. A patched row has its left bits from the patch.
 func decodeALPRD(n *Node, t DType, rows int) (*Array, error) {
-	if t.Kind != Prim || (t.PType != F32 && t.PType != F64) {
-		return nil, fmt.Errorf("cannot be a %s", t)
-	}
-	m, err := parseALPRDMeta(n.Metadata())
+	m, err := n.alpRDParts(t)
 	if err != nil {
 		return nil, err
-	}
-	w := t.PType.Width()
-	if m.rightBits > 8*w {
-		return nil, fmt.Errorf("right_bit_width %d is above the %d bits of a %s", m.rightBits, 8*w, t.PType)
 	}
 	left, right, err := n.rdParts(m.left, t, rows)
 	if err != nil {
 		return nil, err
 	}
-	ar := n.ctx.opt.Arena
-	out := &Array{Type: t, Len: rows, Validity: left.Validity, Data: ar.Bytes(rows*w, false)}
-	var pt *patches
-	if m.hasPatches {
-		pt, err = n.leftPatches(&m, rows)
-	} else if n.NumChildren() != 2 {
-		err = fmt.Errorf("expected 2 children without patches, got %d", n.NumChildren())
-	}
+	pt, err := n.leftPatches(&m, rows)
 	if err != nil {
 		return nil, err
 	}
-	// A shift of the full width gives 0 in Go, which is what a right part of every bit needs.
-	if w == 4 {
-		err = joinRD(unsafex.Slice[uint32](out.Data), left, unsafex.Slice[uint32](right.Data), &m, pt)
-	} else {
-		err = joinRD(unsafex.Slice[uint64](out.Data), left, unsafex.Slice[uint64](right.Data), &m, pt)
+	if pt != nil {
+		pt.within(n.lo, n.cnt)
 	}
-	return out, err
+	out := &Array{Type: t, Len: n.cnt, Validity: left.Validity}
+	out.Data = n.ctx.opt.Arena.Bytes(n.cnt*t.PType.Width(), false)
+	return out, joinParts(out, left, right, &m, pt)
+}
+
+// alpRDParts reads the metadata of a vortex.alprd node of an array of type t.
+func (n *Node) alpRDParts(t DType) (alpRDMeta, error) {
+	if t.Kind != Prim || (t.PType != F32 && t.PType != F64) {
+		return alpRDMeta{}, fmt.Errorf("cannot be a %s", t)
+	}
+	m, err := parseALPRDMeta(n.Metadata())
+	if bits := 8 * t.PType.Width(); err == nil && m.rightBits > bits {
+		err = fmt.Errorf("right_bit_width %d is above the %d bits of a %s", m.rightBits, bits, t.PType)
+	}
+	return m, err
+}
+
+// joinParts is joinRD for the floats of out.
+func joinParts(out, left, right *Array, m *alpRDMeta, pt *patches) error {
+	// A shift of the full width gives 0 in Go, which is what a right part of every bit needs.
+	if out.Type.PType == F32 {
+		return joinRD(unsafex.Slice[uint32](out.Data), left, unsafex.Slice[uint32](right.Data), m, pt)
+	}
+	return joinRD(unsafex.Slice[uint64](out.Data), left, unsafex.Slice[uint64](right.Data), m, pt)
 }
 
 // joinRD sets out[i] to the left bits of row i above its right bits. The left bits are the
@@ -267,12 +274,15 @@ func joinRD[T uint32 | uint64](out []T, left *Array, right []T, m *alpRDMeta, pt
 		return err
 	}
 	for k, v := range vals {
-		out[pt.row(k)] = T(v)<<rb | right[pt.row(k)]
+		if i := pt.rows[k]; i >= 0 {
+			out[i] = T(v)<<rb | right[i]
+		}
 	}
 	return nil
 }
 
-// rdParts decodes the left parts (type p) and the right parts of an array of floats of type t.
+// rdParts decodes the left parts (type p) and the right parts of an array of floats of type t,
+// for the rows that the node is decoded for.
 func (n *Node) rdParts(p PType, t DType, rows int) (left, right *Array, err error) {
 	if n.NumChildren() < 2 {
 		return nil, nil, fmt.Errorf("expected at least 2 children, got %d", n.NumChildren())
@@ -280,14 +290,18 @@ func (n *Node) rdParts(p PType, t DType, rows int) (left, right *Array, err erro
 	if left, err = n.primChild(0, p, t, rows); err != nil {
 		return nil, nil, fmt.Errorf("left parts: %w", err)
 	}
-	rightType := DType{Kind: Prim, PType: U32}
-	if t.PType == F64 {
-		rightType.PType = U64
-	}
-	if right, err = n.Child(1, rightType, rows); err != nil {
+	if right, err = n.childPart(1, rightPart(t), rows); err != nil {
 		return nil, nil, fmt.Errorf("right parts: %w", err)
 	}
 	return left, right, nil
+}
+
+// rightPart is the type of the right parts of floats of type t.
+func rightPart(t DType) DType {
+	if t.PType == F64 {
+		return DType{Kind: Prim, PType: U64}
+	}
+	return DType{Kind: Prim, PType: U32}
 }
 
 // leftBits maps the codes of the left parts through the dictionary. Every valid code must be in
@@ -309,9 +323,15 @@ func (m *alpRDMeta) leftBits(ar *Arena, left *Array) ([]int, error) {
 	return bits, nil
 }
 
-// leftPatches reads the patches of the left bits: they are the children from child 2, and
-// hold the left bits themselves, not codes.
+// leftPatches reads the patches of the left bits, nil when there is none: they are the
+// children from child 2, and hold the left bits themselves, not codes.
 func (n *Node) leftPatches(m *alpRDMeta, rows int) (*patches, error) {
+	if !m.hasPatches {
+		if n.NumChildren() != 2 {
+			return nil, fmt.Errorf("expected 2 children without patches, got %d", n.NumChildren())
+		}
+		return nil, nil
+	}
 	pm, err := parsePatchesMeta(m.patches)
 	if err != nil {
 		return nil, err

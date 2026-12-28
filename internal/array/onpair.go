@@ -32,33 +32,37 @@ func decodeOnPair(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	codes, err := n.denseChild(1, "codes", ptypes[2], codesLen)
+	offs, err := n.denseChild(2, "codes offsets", ptypes[3], rows+1, n.lo, n.cnt+1)
 	if err != nil {
 		return nil, err
 	}
-	offs, err := n.denseChild(2, "codes offsets", ptypes[3], rows+1)
-	if err != nil {
-		return nil, err
-	}
-	lens, err := n.denseChild(3, "uncompressed lengths", ptypes[0], rows)
+	lens, err := n.denseChild(3, "uncompressed lengths", ptypes[0], rows, n.lo, n.cnt)
 	if err != nil {
 		return nil, err
 	}
 	ar := n.ctx.opt.Arena
-	a := &Array{Type: t, Len: rows}
+	a := &Array{Type: t, Len: n.cnt}
 	if n.NumChildren() == 5 {
-		if a.Validity, err = n.Validity(4, rows); err != nil {
+		if a.Validity, err = n.validityPart(4, rows); err != nil {
 			return nil, err
 		}
 	}
-	a.Starts, a.Ends = ar.Ints(rows, false), ar.Ints(rows, false)
+	a.Starts, a.Ends = ar.Ints(n.cnt, false), ar.Ints(n.cnt, false)
 	if d.fast && fillInts(a.Ends, lens.Data, ptypes[0]) {
 		total, first, last, err := rowsOfCodes(a.Starts, a.Ends, offs.Data, ptypes[3], codesLen, onPairMaxToken)
 		if err == nil {
-			if a.Data = d.bulkOf(ar, codes.Data, ptypes[2], first, last, total); a.Data != nil {
-				return a, nil
+			// The codes of the rows, which follow each other. What is wrong is said below.
+			codes, err := n.denseChild(1, "codes", ptypes[2], codesLen, first, last-first)
+			if err == nil {
+				if a.Data = d.bulkOf(ar, codes.Data, ptypes[2], total); a.Data != nil {
+					return a, nil
+				}
 			}
 		}
+	}
+	codes, err := n.denseChild(1, "codes", ptypes[2], codesLen, 0, codesLen)
+	if err != nil {
+		return nil, err
 	}
 	return a, n.onPairSlow(d, a, codes, offs, lens, ptypes)
 }
@@ -168,18 +172,18 @@ type onPairDict struct {
 	fast bool
 }
 
-// bulkOf decodes the codes first to last of data, integers of type p, to total bytes of the
-// arena, in one pass. It returns nil when it cannot: the codes are not 8 or 16 bits wide, one
+// bulkOf decodes the codes of data, integers of type p, to total bytes of the arena, in one
+// pass. It returns nil when it cannot: the codes are not 8 or 16 bits wide, one
 // of them is not a token, or they do not decode to total bytes.
-func (d *onPairDict) bulkOf(ar *Arena, data []byte, p PType, first, last, total int) []byte {
+func (d *onPairDict) bulkOf(ar *Arena, data []byte, p PType, total int) []byte {
 	// 16 bytes are written for a token: the last one may write up to 15 bytes past the rows.
 	dst := ar.Bytes(total+onPairMaxToken, false)
 	got := -1
 	switch p {
 	case U8:
-		got = onPairBulk(d, dst, data[first:last])
+		got = onPairBulk(d, dst, data)
 	case U16:
-		got = onPairBulk(d, dst, words[uint16](data)[first:last])
+		got = onPairBulk(d, dst, words[uint16](data))
 	}
 	if got != total {
 		return nil

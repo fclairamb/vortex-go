@@ -14,7 +14,7 @@ import (
 
 // decodeConstant decodes vortex.constant: buffer 0 is a protobuf ScalarValue. The numbers,
 // booleans, strings, binaries, decimals, lists and null are supported, structs and maps are not.
-func decodeConstant(n *Node, t DType, rows int) (*Array, error) {
+func decodeConstant(n *Node, t DType, _ int) (*Array, error) {
 	if n.NumBuffers() != 1 {
 		return nil, fmt.Errorf("expected 1 buffer, got %d", n.NumBuffers())
 	}
@@ -26,7 +26,7 @@ func decodeConstant(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	return constantArray(&v, t, rows)
+	return constantArray(&v, t, n.cnt)
 }
 
 func constantArray(v *scalar.Value, t DType, rows int) (*Array, error) {

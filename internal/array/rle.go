@@ -74,7 +74,7 @@ func decodeRLE(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, fmt.Errorf("values: %w", err)
 	}
-	indices, err := n.primChild(1, m.indices, t, m.indicesLen)
+	indices, err := n.Child(1, DType{Kind: Prim, PType: m.indices, Nullable: t.Nullable}, m.indicesLen)
 	if err != nil {
 		return nil, fmt.Errorf("indices: %w", err)
 	}

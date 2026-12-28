@@ -1,7 +1,9 @@
 package array
 
 import (
+	"bytes"
 	"encoding/binary"
+	"fmt"
 	"math"
 	"strings"
 	"testing"
@@ -180,7 +182,84 @@ func mustDecode(t *testing.T, seg []byte, dt DType, rows int) *Array {
 		t.Fatalf("Decode: %v", err)
 	}
 	sameAsRows(t, seg, dt, rows, a)
+	sameAsRanges(t, seg, dt, rows, a)
 	return a
+}
+
+// sameAsRanges checks, for an array that Decode decoded as all, that the decoding of a range of
+// its rows gives the same rows: at the start, at the end, none, one, and across blocks.
+func sameAsRanges(t *testing.T, seg []byte, dt DType, rows int, all *Array) {
+	t.Helper()
+	for _, r := range [][2]int{
+		{0, rows}, {0, rows / 2}, {rows / 2, rows}, {rows / 3, rows / 3}, {rows / 3, rows - rows/3},
+		{min(1, rows), rows}, {max(0, rows-1), rows}, {min(1023, rows), min(1025, rows)},
+	} {
+		lo, n := r[0], r[1]-r[0]
+		got, err := DecodeRange(seg, specs, dt, rows, lo, n, Options{})
+		if err != nil {
+			t.Fatalf("rows %d to %d: %v", lo, r[1], err)
+		}
+		if got.Len != n {
+			t.Fatalf("rows %d to %d: %d rows", lo, r[1], got.Len)
+		}
+		sameArray(t, fmt.Sprintf("rows %d to %d", lo, r[1]), got, all.Slice(lo, n))
+	}
+}
+
+// sameArray checks that two arrays hold the same rows.
+func sameArray(t *testing.T, what string, got, want *Array) {
+	t.Helper()
+	if got.Len != want.Len || got.Type.Kind != want.Type.Kind {
+		t.Fatalf("%s: %d rows of %s, want %d of %s", what, got.Len, got.Type, want.Len, want.Type)
+	}
+	if want.Type.Kind == Prim && got.Validity == nil && want.Validity == nil && bytes.Equal(got.Data, want.Data) {
+		return // the long arrays
+	}
+	for i := range want.Len {
+		if g, w := rowText(got, i), rowText(want, i); g != w {
+			t.Fatalf("%s: row %d is %s, want %s", what, i, g, w)
+		}
+	}
+}
+
+// rowText is row i of an array, in a form to compare.
+func rowText(a *Array, i int) string {
+	if a.Skipped != nil {
+		return "skipped"
+	}
+	if a.Null(i) {
+		return "null"
+	}
+	switch a.Type.Kind {
+	case Bool:
+		return fmt.Sprint(a.Bits.Get(i))
+	case Prim:
+		w := a.Type.PType.Width()
+		return fmt.Sprintf("%x", a.Data[i*w:(i+1)*w])
+	case Decimal:
+		return fmt.Sprintf("%x", a.Data[i*a.Width:(i+1)*a.Width])
+	case Utf8, Binary:
+		return fmt.Sprintf("%q", a.Data[a.Starts[i]:a.Ends[i]])
+	case List, Map:
+		s := "["
+		for k := a.Starts[i]; k < a.Ends[i]; k++ {
+			s += rowText(a.Elems, k) + " "
+		}
+		return s + "]"
+	case FixedSizeList:
+		s := "["
+		for k := range a.Type.Size {
+			s += rowText(a.Elems, i*a.Type.Size+k) + " "
+		}
+		return s + "]"
+	case Struct:
+		s := "{"
+		for _, f := range a.Fields {
+			s += rowText(f, i) + " "
+		}
+		return s + "}"
+	}
+	return a.Type.String()
 }
 
 // sameAsRows checks, for an array that Decode decoded as all, that the decoding of some of its
