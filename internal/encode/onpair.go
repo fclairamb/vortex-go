@@ -503,14 +503,21 @@ func (s *onPairState) parseRow(out []uint16, v []byte) (n int) {
 	return n
 }
 
-// endWords is the last 16 bytes of v as two words, zero before its first one.
+// endWords is the last 16 bytes of v as two words, zero before its first one. A shorter string is
+// read in two parts that overlap: a copy of it, read back at once as words, makes the processor wait.
 func endWords(v []byte) (uint64, uint64) {
-	if n := len(v); n >= onPairMaxToken {
+	n := len(v)
+	switch {
+	case n >= onPairMaxToken:
 		return binary.LittleEndian.Uint64(v[n-16:]), binary.LittleEndian.Uint64(v[n-8:])
+	case n >= 8:
+		return binary.LittleEndian.Uint64(v) << (8 * (16 - n)), binary.LittleEndian.Uint64(v[n-8:])
+	case n >= 4:
+		return 0, uint64(binary.LittleEndian.Uint32(v))<<(8*(8-n)) | uint64(binary.LittleEndian.Uint32(v[n-4:]))<<32
+	case n > 0:
+		return 0, uint64(v[0])<<(8*(8-n)) | uint64(v[n/2])<<(8*(8-n+n/2)) | uint64(v[n-1])<<56
 	}
-	var b [onPairMaxToken]byte
-	copy(b[onPairMaxToken-len(v):], v)
-	return binary.LittleEndian.Uint64(b[:]), binary.LittleEndian.Uint64(b[8:])
+	return 0, 0
 }
 
 // parse writes the codes of the valid strings to s.codes and the end of each string's codes

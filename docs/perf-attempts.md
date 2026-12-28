@@ -622,6 +622,9 @@ guess is wrong at the end of four loads that wait for each other. So:
 - **A token is nearly always in its first slot**: twice the slots, 64 KB.
 - **The end of a string is read once**, as two words that are shifted, and not byte by byte: 80 %
   of the tokens of `gen16` are in the last 16 bytes of a string.
+  A string under 16 bytes is read in two parts that overlap: copied to a buffer and read back as two words,
+  it cost about 20 ns more, a store that the next load waits for, and `BenchmarkEncode/onpair`, 65,536
+  strings of 11 bytes, took twice the time. The CI found it, no file of the benchmark did.
 - **The training** sorted the tokens by comparing their bytes, 39 % of its time: it sorts numbers
   of 6 bytes of each. And the counts of the pairs are in 4 bytes, in a table made for the sample.
 
