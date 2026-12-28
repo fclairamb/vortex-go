@@ -499,7 +499,7 @@ func (l *loader) read(e extent) {
 				a, uerr = u.fl.decode(seg, ar, nil)
 			}
 		}
-		if a == nil || ar.Trim(a, seg) {
+		if a == nil || len(seg) < trimMin || ar.Trim(a, seg) {
 			u.finish(b, seg, ar, a, uerr)
 			continue
 		}
@@ -507,6 +507,10 @@ func (l *loader) read(e extent) {
 		u.finish(nil, nil, ar, a, nil)
 	}
 }
+
+// trimMin is the least bytes of a segment for the memory of its decoding to go back before the scan is
+// done with it: a small one leaves little out of the cache, and looking for it takes longer.
+const trimMin = 64 << 10
 
 // workers is the number of reads a scan runs at once.
 func workers() int { return runtime.GOMAXPROCS(0) }
