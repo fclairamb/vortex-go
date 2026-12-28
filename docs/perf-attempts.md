@@ -791,6 +791,9 @@ Pairs in turn, container, medians:
 | `gen16/scan_3col`, `scan_filter`, the two small files | no direction | no direction |
 
 One after the other at 1 thread: the arenas −3 %, the buffers of the reads −6 %, the order of the pool −7 %.
+
+The first version did it for every segment, and the CI had `clickbench_hits/scan_full` 6 to 9 % slower: its
+105 columns are in segments of a few KB, and a segment under 64 KiB (`trimMin`) keeps its memory now.
 A test decodes every array of the tests of `internal/array`, fills what `Trim` gave back with
 other bytes, and compares; another fails when `Array` has a field that `Array.memory` does not know.
 
