@@ -1,5 +1,19 @@
 # Changelog
 
+## [0.5.1](https://github.com/fclairamb/vortex-go/compare/v0.5.0...v0.5.1) (2026-12-28)
+
+
+### Performance Improvements
+
+* a scan of a range of rows decodes these rows only ([#155](https://github.com/fclairamb/vortex-go/issues/155)) ([975d87a](https://github.com/fclairamb/vortex-go/commit/975d87abea95cd2d6fb2f37dc6d2f3ade4f7068a))
+* a scan of a range of rows of a local file reads its bytes only ([#156](https://github.com/fclairamb/vortex-go/issues/156)) ([fcee205](https://github.com/fclairamb/vortex-go/commit/fcee205f61fb3723a1afe04eee6c47b4f7938667))
+* check, measure and code the rows of a write by words ([#154](https://github.com/fclairamb/vortex-go/issues/154)) ([c044b85](https://github.com/fclairamb/vortex-go/commit/c044b8533a80689f8714706e8d6d28ba24ad31a1))
+* decode fewer segments ahead, and share them better between the threads ([#158](https://github.com/fclairamb/vortex-go/issues/158)) ([8e12f71](https://github.com/fclairamb/vortex-go/commit/8e12f715a168772a5fc273e9412bbd4659401f6e))
+* guess the length of a token of OnPair right more often ([#152](https://github.com/fclairamb/vortex-go/issues/152)) ([72af4f4](https://github.com/fclairamb/vortex-go/commit/72af4f49dc6f94f820c762f75ae40239d7326b28))
+* keep the memory of the encoders between two writes ([#150](https://github.com/fclairamb/vortex-go/issues/150)) ([935eb1f](https://github.com/fclairamb/vortex-go/commit/935eb1f8233c3ec31de9f582f1762864bcc20c2d))
+* make the Pco encoder do less for the same bits ([#151](https://github.com/fclairamb/vortex-go/issues/151)) ([f534e74](https://github.com/fclairamb/vortex-go/commit/f534e74307e086f8733bf13d017af02171513c8d))
+* pack and measure the integers eight bytes at a time ([#153](https://github.com/fclairamb/vortex-go/issues/153)) ([692a9ee](https://github.com/fclairamb/vortex-go/commit/692a9eee1210ffb73e31977b05294230479e0b0a))
+
 ## [0.5.0](https://github.com/fclairamb/vortex-go/compare/v0.4.5...v0.5.0) (2026-12-23)
 
 
