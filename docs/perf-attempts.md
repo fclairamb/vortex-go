@@ -191,6 +191,9 @@ the noise floor**. Reverted.
 *Lesson: the win is not inside those kernels but in how many times they run — see the
 time-aware encoding choice below.*
 
+*Later: these kernels did pay once their algorithms changed and not their loops, see [the
+kernels of Pco](#the-kernels-of-pco-2026-12-28).*
+
 ### 7. The memory of the scans in a slot instead of a pool (2026-11-24)
 
 `File.mem` was a `sync.Pool`, which a collection empties (its victim set is dropped at the
@@ -315,7 +318,8 @@ profiles of each binary taken in turn.
 - **To stop the search of the delta order of Pco at the first order that does not pay**, as the
   crate does ("it's almost always convex"): 59 → 58% of the rest on `tpch_lineitem/write_compact`,
   and `TestWriteModes` fails, a column of prices that climb losing its delta: an order has to be
-  1% smaller to win here, which the crate does not ask.
+  1% smaller to win here, which the crate does not ask. (Done on 2026-12-28: an order is
+  compared with the one before it for the stop, and with the 1% for the choice.)
 - **To leave the search of the bins of Pco early**, going from the shortest last bin to the
   longest until its offset bits alone cost more than the best cut: it skips 2 to 6% of the steps
   on the three compact files. The bins of a real column cost about the same per number.
@@ -647,6 +651,46 @@ end, interleaved with `main`, 8 runs, 1 thread: `dbbat_wide/write_default` 350 �
 JSON of `dbbat_wide` (13/12/12 bits to 15/16/14): 61 → 52 ms from the smallest to the largest,
 14/14/12 is in between (52 KB, cleared at each training). What did not pay around it is
 [attempt 13](#13-around-the-onpair-matcher-rows-side-by-side-no-branch-the-last-bytes-2026-12-17).
+
+## The kernels of Pco (2026-12-28)
+
+With [the memory](#the-memory-between-two-files-2026-12-28) out of the way, `(*Coder).Compress` was
+35 to 45 % of the compact writes of `tpch_lineitem` and `clickbench_hits`, spread over all its
+steps. **Pushed: each step does less**, with the same bins and the same bits as before:
+
+- **The histogram does not sort.** It needs the latents at the bounds of its bins, and the
+  smallest and the largest between two bounds. A small range (128 K values, or 4 times the
+  latents) is counted by value; the others are split on their high bits, 11 at a time, and only
+  the parts that hold a bound are split again.
+- **The cut of the bins** reads the logarithms of the counts up to 4,096 in a table, and
+  interpolates the others.
+- **The bin of a latent** is read in a table when the range is under 8,192, and else found by a
+  search with no branch, of the same number of steps for all.
+- **The tANS coder** writes the bits of a symbol from one addition and one shift, `(x+nb)>>16`,
+  instead of a loop on the state.
+- **The bits** are packed with an unaligned write of 64 bits for each latent.
+- **The sample is measured, not written**: the compressor needs the number of its bytes.
+- **The search of the delta order stops** at the first one that is not smaller than the one
+  before, which is what the crate does. This is the only change of the bytes: 70 of 6,000 random
+  columns, made to be hard, are coded otherwise and take 0.4 % more; without it none is. The
+  five files of the benchmark have the same size.
+
+`BenchmarkCompress` (internal/pco): −48 % over its cases, from −32 % for a sample of 1,024
+numbers to −76 % for a sorted chunk.
+The whole of `BenchmarkCases`, container of 4 cores, the two binaries in turn, every file of the
+same size:
+
+| case | 4 threads | 1 thread |
+|---|---|---|
+| `gen16/write_compact` | 559 → 422 ms (−24 %) | −17 % |
+| `tpch_lineitem/write_compact` | 44.3 → 30.3 ms (−32 %) | −17 % |
+| `clickbench_hits/write_compact` | 66.2 → 52.4 ms (−21 %) | −7 % |
+| `dbbat_wide/write_compact` | 115 → 91 ms (−21 %) | −29 % |
+| `dbbat_narrow/write_compact` | 31.6 → 27.6 ms (−13 %) | too noisy |
+
+*Lesson: attempt 6 hoisted slices out of these loops and found nothing. What a step computes that
+nobody reads (a whole order, a state searched bit by bit, the bytes of a sample) is found by
+reading what its caller uses.*
 
 ## The histogram of Pco (2026-12-22)
 
