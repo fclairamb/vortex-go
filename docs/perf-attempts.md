@@ -125,6 +125,9 @@ A writer creates one compressor per column and queue slot (40 or more for a wide
   the `sync.Pool` in place, which keeps one victim generation. Weak pointers only make sense
   *on top of* a strong owner; the owner experiment is the one just above.
 
+What paid is a pool that forgets by the clock instead of at the second collection, of fewer and
+smaller things: see [the memory between two files](#the-memory-between-two-files-2026-12-28).
+
 ### 3. A persistent reader pool for scans (2026-11-25)
 
 `pipeline.go` read each extent with a goroutine of its own and a semaphore token. Profile of
@@ -187,6 +190,9 @@ the noise floor**. Reverted.
 
 *Lesson: the win is not inside those kernels but in how many times they run — see the
 time-aware encoding choice below.*
+
+*Later: these kernels did pay once their algorithms changed and not their loops, see [the
+kernels of Pco](#the-kernels-of-pco-2026-12-28).*
 
 ### 7. The memory of the scans in a slot instead of a pool (2026-11-24)
 
@@ -298,6 +304,9 @@ tables the first candidate is the token for 79% of the positions of that file, a
 tables by the first 2, 3, 4, 6, 8 and 12 bytes for 92% (simulated with maps, not written):
 three more loads a token for about 10% of the parse, 2% of the write.
 
+*Later: one table for all the starts, and one more start, paid 21% of the parse, see [the
+cycles of a token](#the-cycles-of-a-token-2026-12-28).*
+
 ### 14. Four small ideas around the writes and the scans (2026-12-22)
 
 In a cloud container so noisy that the same binary swung by 20 to 50%: what is compared is the
@@ -312,7 +321,8 @@ profiles of each binary taken in turn.
 - **To stop the search of the delta order of Pco at the first order that does not pay**, as the
   crate does ("it's almost always convex"): 59 → 58% of the rest on `tpch_lineitem/write_compact`,
   and `TestWriteModes` fails, a column of prices that climb losing its delta: an order has to be
-  1% smaller to win here, which the crate does not ask.
+  1% smaller to win here, which the crate does not ask. (Done on 2026-12-28: an order is
+  compared with the one before it for the stop, and with the 1% for the choice.)
 - **To leave the search of the bins of Pco early**, going from the shortest last bin to the
   longest until its offset bits alone cost more than the best cut: it skips 2 to 6% of the steps
   on the three compact files. The bins of a real column cost about the same per number.
@@ -591,6 +601,50 @@ and `f16`. No case of `bench/cases.json` has such a filter: add the case before 
    flag, not ours, but if it gives 5 % on the scans it belongs in the README next to
    `OpenMapped`.
 
+## The cycles of a token (2026-12-28)
+
+The OnPair encoder is 45 % of `dbbat_wide/write_default` and 25 % of `gen16`. The chunks that these
+writes give it were dumped to files, 279 of them, and it was timed on six of them **in processor
+cycles**: a chain of 20,000 multiplications, 60,000 cycles whatever the frequency, is timed just
+before and just after. The frequency of the container changes by 20 % from a second to the next,
+and with this three runs agree to 1 %. The crate (0.4.1), called on the same files:
+
+| cycles | parse, a token: before | after | the crate | the crate, no AVX-512 | training: before | after | the crate |
+|---|---|---|---|---|---|---|---|
+| JSON (`dbbat_wide`) | 75 | 60 | 42 | 97 | 6.3 M | 4.1 M | 7.0 M |
+| its sample | 67 | 50 | 31 | 76 | 0.92 M | 0.51 M | 1.4 M |
+| `dbbat_narrow` | 51 | 48 | 49 | 106 | 2.7 M | 2.2 M | 3.6 M |
+| comments of `tpch_lineitem` | 109 | 78 | 43 | 53 | 5.9 M | 3.9 M | 6.1 M |
+| `gen16` | 71 | 56 | 46 | 53 | 8.0 M | 6.7 M | 8.2 M |
+| `clickbench_hits` | 73 | 54 | 37 | 46 | 2.4 M | 1.7 M | 3.2 M |
+
+What a token costs, on the JSON: 12 cycles for the guess of its length and 18 to look it up, when
+the positions and the lengths are known; 35 when each position waits for the length before it;
+and 40 more for the wrong guesses, **about 60 cycles each**, because the processor learns that a
+guess is wrong at the end of four loads that wait for each other. So:
+
+- **The guess is right more often**: the tokens of 3 bytes have their own start, instead of the
+  first 2 bytes, and the ones of 12 to 16 theirs, instead of the first 8. Right first: 60 → 80 %
+  on the JSON, 69 → 92 % on `gen16`.
+- **A token is nearly always in its first slot**: twice the slots, 64 KB.
+- **The end of a string is read once**, as two words that are shifted, and not byte by byte: 80 %
+  of the tokens of `gen16` are in the last 16 bytes of a string.
+  A string under 16 bytes is read in two parts that overlap: copied to a buffer and read back as two words,
+  it cost about 20 ns more, a store that the next load waits for, and `BenchmarkEncode/onpair`, 65,536
+  strings of 11 bytes, took twice the time. The CI found it, no file of the benchmark did.
+- **The training** sorted the tokens by comparing their bytes, 39 % of its time: it sorts numbers
+  of 6 bytes of each. And the counts of the pairs are in 4 bytes, in a table made for the sample.
+
+The bytes are the same on the 279 chunks. What did not pay:
+
+- **Eight tables**, for a guess that is right 95 % of the time: 175 instructions a token, slower
+  than the five.
+- **Tags**, four slots read at once: no gain on twice the slots.
+- **The strings copied end to end** in a buffer, to read 16 bytes past the end of each: 8 cycles
+  a token slower, of which the copy itself is half.
+- **The search of the crate**, a sorted dictionary and no guess: it is what its AVX-512 makes
+  fast, and without it the crate is slower than ours on three of the six.
+
 ## The writes on linux/amd64 (2026-12-17)
 
 The CI table of that day (`bf77eeb`, EPYC 7763): the scans are at or under the reference
@@ -645,6 +699,46 @@ JSON of `dbbat_wide` (13/12/12 bits to 15/16/14): 61 → 52 ms from the smallest
 14/14/12 is in between (52 KB, cleared at each training). What did not pay around it is
 [attempt 13](#13-around-the-onpair-matcher-rows-side-by-side-no-branch-the-last-bytes-2026-12-17).
 
+## The kernels of Pco (2026-12-28)
+
+With [the memory](#the-memory-between-two-files-2026-12-28) out of the way, `(*Coder).Compress` was
+35 to 45 % of the compact writes of `tpch_lineitem` and `clickbench_hits`, spread over all its
+steps. **Pushed: each step does less**, with the same bins and the same bits as before:
+
+- **The histogram does not sort.** It needs the latents at the bounds of its bins, and the
+  smallest and the largest between two bounds. A small range (128 K values, or 4 times the
+  latents) is counted by value; the others are split on their high bits, 11 at a time, and only
+  the parts that hold a bound are split again.
+- **The cut of the bins** reads the logarithms of the counts up to 4,096 in a table, and
+  interpolates the others.
+- **The bin of a latent** is read in a table when the range is under 8,192, and else found by a
+  search with no branch, of the same number of steps for all.
+- **The tANS coder** writes the bits of a symbol from one addition and one shift, `(x+nb)>>16`,
+  instead of a loop on the state.
+- **The bits** are packed with an unaligned write of 64 bits for each latent.
+- **The sample is measured, not written**: the compressor needs the number of its bytes.
+- **The search of the delta order stops** at the first one that is not smaller than the one
+  before, which is what the crate does. This is the only change of the bytes: 70 of 6,000 random
+  columns, made to be hard, are coded otherwise and take 0.4 % more; without it none is. The
+  five files of the benchmark have the same size.
+
+`BenchmarkCompress` (internal/pco): −48 % over its cases, from −32 % for a sample of 1,024
+numbers to −76 % for a sorted chunk.
+The whole of `BenchmarkCases`, container of 4 cores, the two binaries in turn, every file of the
+same size:
+
+| case | 4 threads | 1 thread |
+|---|---|---|
+| `gen16/write_compact` | 559 → 422 ms (−24 %) | −17 % |
+| `tpch_lineitem/write_compact` | 44.3 → 30.3 ms (−32 %) | −17 % |
+| `clickbench_hits/write_compact` | 66.2 → 52.4 ms (−21 %) | −7 % |
+| `dbbat_wide/write_compact` | 115 → 91 ms (−21 %) | −29 % |
+| `dbbat_narrow/write_compact` | 31.6 → 27.6 ms (−13 %) | too noisy |
+
+*Lesson: attempt 6 hoisted slices out of these loops and found nothing. What a step computes that
+nobody reads (a whole order, a state searched bit by bit, the bytes of a sample) is found by
+reading what its caller uses.*
+
 ## The histogram of Pco (2026-12-22)
 
 On the CI table of `7ec3e53`, `tpch_lineitem/write_compact` was still the worst ratio, 1.93 at 4
@@ -662,6 +756,89 @@ The files: `clickbench_hits` 56 bytes smaller, the four others byte-identical.
 
 *Lesson: attempt 6 said that the win was in how many times these kernels run. It was also in the
 size they run at: print the sizes before the profile of a quadratic loop.*
+
+## The memory between two files (2026-12-28)
+
+The CI table has the writes at 4 threads further from Rust than the ones at 1, and a second run of
+the same write in one process was faster than the first: what the first one makes, the megabytes
+of the states of the encoders, was made again by most writes. They were in `sync.Pool`s, which drop
+what two collections find unused, and a write of 30 ms runs three or four by itself. What
+`GODEBUG=gctrace=1` showed: `tpch_lineitem/write_compact`, a file of 1.1 MB, allocated 141 MB.
+
+**Pushed: `internal/stash`, a pool that forgets by the clock.** Every second it drops the values
+that nothing took during that second. All of the states are in one: the compressors of the
+columns, the tables of the dictionaries, FSST, OnPair, Pco. With it, two things that every
+compressor had of its own, so twice per column and more in a queue:
+
+- the **encoder of zstd**, 1.3 MB of tables, and 16 MB of history from the first frame of more
+  than 128 KiB. They are taken for a frame, and a frame of up to 1 MiB takes one whose window is
+  1 MiB, which holds 2 MB: the bytes are the same, a match cannot start before the frame.
+- the **encoder of the trials**, whose arrays are dropped after each choice.
+
+The whole of `BenchmarkCases` as the CI runs it (`-benchtime 1x -count 5`), container of 4 cores,
+runs of the two binaries in turn, the files byte for byte of the same size:
+
+| case | 4 threads | allocated |
+|---|---|---|
+| `gen16/write_default` | 412 → 374 ms (−9 %) | 391 → 292 MB |
+| `gen16/write_compact` | 572 → 492 ms (−14 %) | 1,048 → 298 MB |
+| `tpch_lineitem/write_default` | 28.1 → 23.2 ms (−17 %) | 36 → 10 MB |
+| `tpch_lineitem/write_compact` | 63.5 → 41.0 ms (−35 %) | 140 → 9 MB |
+| `clickbench_hits/write_default` | 40.1 → 32.7 ms (−19 %) | 53 → 19 MB |
+| `clickbench_hits/write_compact` | 139 → 66 ms (−52 %) | 91 → 18 MB |
+| `dbbat_wide`, `dbbat_narrow` | −9 % to nothing | 52 to 61 → 45 to 53 MB |
+
+At 1 thread the writes of `tpch_lineitem` gain 6 to 14 %, the others do not move. The price: up to
+two seconds after the last `Close`, what one writer needed is still held, 95 MB after the
+million rows of `gen16` under `Default` and 190 MB under `Compact`; then it is gone.
+
+What did not work on the way:
+
+- **The zstd encoders alone in a `sync.Pool`**: −65 % for a process that writes one file, but the
+  same benchmark in the order of the CI was 10 to 30 % slower on the small files.
+- **The states owned by the writer, given to `sync.Pool`s at `Close`**: the same.
+
+*Lesson: a `sync.Pool` that holds a lot looks good because it holds a lot. In the runs of `main`,
+500 MB of dead compressors raised the goal of the collector, which then did not run at all during
+the next small writes. Any change that held less ran more collections and lost. Compare the whole
+suite in the order the CI runs it, and read the live heap of `gctrace`, before believing a case
+measured alone.*
+
+## The rows between two files (2026-12-28)
+
+With the encoders in `internal/stash`, most of what a write still allocated was the buffers of its
+rows, and 10 % of `dbbat_narrow/write_default` at 1 thread was `memclr` on them. **They are in the
+same pool now**, one per kind of data, but for the nested columns and the columns of wide rows. The
+writes allocate 36 to 93 % less.
+
+Pairs of runs in turn, container of 4 cores, median of the ratios and its quartiles:
+
+| case | 4 threads | 1 thread |
+|---|---|---|
+| `dbbat_narrow/write_default` | −11 % (−18 to −9) | −12 % (−18 to −10) |
+| `dbbat_narrow/write_compact` | −16 % (−20 to −10) | −16 % (−21 to −13) |
+| `tpch_lineitem/write_default` | −3 % (−5 to 0) | −2 % (−3 to −1) |
+| `tpch_lineitem/write_compact` | −3 % (−5 to −1) | −6 % (−19 to −4) |
+| `tpch_lineitem/write_none` | −3 % (−5 to −1) | −16 % (−16 to −12) |
+| `clickbench_hits/write_compact` | −5 % (−6 to −4) | −2 % (−4 to 0) |
+| `clickbench_hits/write_none` | −21 % (−23 to −20) | −12 % (−22 to −11) |
+| `dbbat_wide`, `clickbench_hits/write_default` | nothing | nothing |
+
+The whole suite in the order of the CI, ten runs at 4 threads: `gen16/write_default` 352 → 309 ms
+(−12 %) and `gen16/write_compact` 399 → 356 ms (−11 %); `gen16/write_none` does not move. In that
+order `tpch_lineitem/write_compact` and `clickbench_hits/write_compact` came out 4 and 5 % slower,
+which the pairs do not show: see the lesson above on the goal of the collector.
+
+**A file of three rows is where it matters most.** On the CI the encoders in the stash alone made
+`dbbat_3rows` 39 to 42 % slower, 0.41 → 0.58 ms: each write still allocated 1.4 MB, of which 1.1 was
+the room for 8,192 rows of each column, and with 8 MB of live heap in place of 24 the collector ran
+275 times a second in place of 120. With the row buffers, and with the arenas of the strings (the
+bounds of the zones, the values of a dictionary) that start at 1 KiB and double instead of starting
+at 64, it allocates 0.06 to 0.19 MB, and takes 0.47 ms here where `main` takes 0.8 to 1.1.
+
+The price: after the `Close` of the million rows of `gen16`, 200 MB is held under `Default`, 298
+under `Compact` and 23 under `None`, where the encoders alone were 95 and 190; two seconds later,
+nothing.
 
 ## Where the time actually goes (profiles, 2026-11-24/25/26, M2 Pro)
 
@@ -843,6 +1020,33 @@ What is left between the last two lines needs a cost by type, measured: not trie
 *Lesson: when a case does not gain from the cores, time the steps of one run before reading a
 profile. The profile of 4 threads had the same functions in the same order as the one of 1.*
 
+## Bytes eight at a time: the integers (2026-12-28)
+
+The encoders of the integers went one value at a time where the values of a chunk are side by side
+in memory. Per call, in nanoseconds, container (one block is 1,024 values):
+
+| kernel | before | after |
+|---|---|---|
+| pack a block of `u8` in 4 bits, in 5 | 870, 1,337 | 93, 117 |
+| pack a block of `u16` in 9 bits, in 12 | 1,868, 1,962 | 292, 314 |
+| pack a block of `u32` in 17 bits | 2,087 | 603 |
+| pack a block of `u64` in 21 bits, in 45 | 1,504, 2,228 | 1,071, 1,365 |
+
+- **Bit-packing**: a row of a block is 16 words of 64 bits whatever the type, so a shift moves 8
+  bytes, 4 `u16` or 2 `u32` at once, once the bits that would go to the next value are masked.
+  The words are written where they go, not in a table that is then copied. A register for each lane, which spares
+  the reads and writes of the row, was three times slower than that: the loop has a branch a value.
+- **The values that do not fit** are counted by the histogram that chose the width, not again.
+- **The histogram of the widths** fills four tables in turn, like the one of the bytes: −30 %.
+- **The runs** only have to be long enough: the count stops at the run that is one too many, which on the
+  bytes of a uuid is after a quarter of them.
+- **A dictionary of bytes** knows its values first (which bytes there are), so the rows only go
+  through a table of 256: no branch, and the codes are written in one byte at once.
+
+Whole files, pairs in turn, the bytes of the 18 files (6 files, 3 modes) the same:
+`dbbat_narrow/write_default` −18 % at 1 thread and −9 % at 4, `gen16/write_default` −6 % and −6 %,
+`tpch_lineitem/write_default` −5 % and −4 %, the others under the noise.
+
 ## The uuids of a file, compressed a column after the other (2026-12-18)
 
 `dbbat_narrow/write_default` was the second worst ratio of the CI table of `bf77eeb` at 4
@@ -885,6 +1089,43 @@ add the case before the path.
 
 *Lesson: "compressed in" and "drain" were 33 ms apart. When the parallel step of a pipeline
 is fast, time the step after it.*
+
+## The checks, the statistics and the codes of a write, by words (2026-12-28)
+
+What a write does before any compression, all there is under `None`: check the rows of the caller, find the
+smallest and the largest value of each zone, choose a dictionary and code its rows. For strings each
+was a call of the runtime a row, for the others a switch on the type a row.
+
+- **UTF-8**: a string is first looked at 8 bytes at a time for a byte over 127, its end with the 8 bytes
+  before it. 4 to 8 ns a string in place of 15 to 26 for 6 to 30 bytes; `utf8.Valid` only sees the others.
+- **The smallest and the largest string**: the first 8 bytes as one big-endian number, then the 8 next ones,
+  then `bytes.Compare`. Random strings 7.4 → 2.6 ns a row; the ones that start the same (URLs) go from 7
+  to 13.
+- **The code of a string**: a string of up to 8 bytes is that same number, so its code is found without
+  a hash of the runtime nor a comparison of bytes; up to 16 bytes the hash is two products by secret numbers.
+- **The code of a number**: a loop per type, and 64 rows equal to the one before are seen at once:
+  half of the columns of `clickbench_hits` are constant.
+- **Booleans**: the range stops when both are met. It compared every row through a switch, 11 %
+  of `gen16/write_none`.
+- **Decimals** of up to 18 digits: the words over the value are checked for all the rows, with no branch.
+
+Pairs in turn, container, the bytes of the 18 files the same:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/write_none` | 398 → 206 ms | 218 → 160 ms |
+| `tpch_lineitem/write_none` | −27 % | −18 % |
+| `clickbench_hits/write_none` | −39 % | −20 % |
+| `tpch_lineitem/write_default` | −16 % | −10 % |
+| `gen16/write_default` | nothing to −6 % | −7 % |
+| the others under `Default` | nothing to −4 % | −3 to −5 % |
+
+What did not pay, for the strings that start the same: to keep how many bytes the smallest and
+the largest share, which a sorted column changes at every row, and to guess it from three rows,
+which made the random ones slower.
+
+*Lesson: comparing the hash of all the files with the ones `main` writes found what no test did, the
+bytes a caller leaves in a null row going to the values of the dictionary. There is a test now.*
 
 ## Open decisions, waiting on the owner
 

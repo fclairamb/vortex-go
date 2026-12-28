@@ -46,14 +46,13 @@ type chunk struct {
 // column is a column that has no children: the rows that are not in a segment yet, and what
 // has been written of it.
 type column struct {
-	zones    *zoneAcc
-	dict     *dictEnc
-	last     lastRun // what finishColumns made of the end of the column
-	buf      *body
+	zones *zoneAcc
+	dict  *dictEnc
+	last  lastRun // what finishColumns made of the end of the column
+	rowBuffer
 	comp     *compress.Compressor // of the dictionaries, made on the first use
 	free     []*waiting           // the chunks written, whose buffers the next ones take
 	pieces   []piece
-	arena    []byte
 	zoneMeta []byte // the metadata of the zone map layout, nil when there is none
 	t        Type
 	ranger
@@ -73,7 +72,7 @@ type column struct {
 }
 
 func newColumn(t Type, zoned bool) *column {
-	c := &column{ranger: newRanger(t), t: t, buf: newBody(t), eligible: dictEligible(t)}
+	c := &column{ranger: newRanger(t), t: t, rowBuffer: newBuffer(t), eligible: dictEligible(t)}
 	if zoned {
 		c.zones = newZoneAcc(t)
 	}

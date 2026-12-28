@@ -92,6 +92,16 @@ type plan struct {
 	mult  bool
 }
 
+// binCode is how a latent of a bin is written.
+type binCode struct {
+	lower uint64
+	// the state x of the coder, from the size of the table to twice it, writes its low
+	// (x+nb)>>16 bits, k, and goes to the state states[next+x>>k]
+	nb      uint32
+	next    int32
+	offBits uint8
+}
+
 // table is a latent variable of a chunk: its bins, and the tANS table they give.
 type table struct {
 	lowers  []uint64
@@ -101,21 +111,20 @@ type table struct {
 	fw      []float64
 	cnt     []uint32
 	sym     []uint32 // per state
-	start   []int32  // per symbol, where its states start in byBase
-	byBase  []uint32 // the states of each symbol, in the order of the table
-	// index is, for each of the binBuckets parts of the range of the lowers, the bin of its
-	// first value: the bin of a latent is looked for among the bins of its part.
-	index      [binBuckets + 1]int32
-	indexShift uint
-	ansLog     int
+	// the bin of each latent, by its difference with the smallest one, when their range is
+	// small, and else the lowers again, to a power of two, for a search with no branch
+	binOf  []uint8
+	search []uint64
+	maxOff int // the largest of offBits
+	ansLog int
+	codes  [maxBins]binCode
+	states [1 << maxANSEst]uint16 // the states of each symbol, in the order of the table
 }
 
-// varEnc is a table and the symbols of the latents of a page.
+// varEnc is a table, and the symbols of the latents of a page.
 type varEnc struct {
-	ansV []uint32
-	offV []uint64
-	ansN []uint8
-	offN []uint8
+	bins []uint8  // the bin of each latent
+	ans  []uint32 // the bits the tANS coder writes for it, and their number above them
 	table
 	init [interleaving]uint32
 }
@@ -124,29 +133,35 @@ type seg struct{ start, n int }
 
 // Coder codes numbers. The memory it uses is kept from one call to the next.
 type Coder struct {
-	w       bitWriter
-	out     []byte
-	marks   []int
-	coded   []Coded
-	pages   [][]byte
-	pageN   []int
-	prim    []uint64
-	sec     []uint64
-	state   []uint64
+	w      bitWriter
+	out    []byte
+	marks  []int
+	coded  []Coded
+	pages  [][]byte
+	pageN  []int
+	prim   []uint64
+	sec    []uint64
+	state  []uint64
+	segs   []seg
+	sample []seg
+	// the training of the bins
 	sorted  []uint64
 	sortTmp []uint64
-	segs    []seg
-	sample  []seg
-	// the training of the bins
-	upos []int
-	logs []float64 // logs[k] is the base 2 logarithm of k, for the counts of a bin
-	dp   []float64
-	from []int32
-	cuts []int32
-	vars [2]varEnc
-	bins int // the bins of the histograms, see binsFor
-	t    Type
+	counts  []uint32
+	tried   [2]histogram // of prim and sec
+	best    [2]histogram // the ones of the best plan
+	cuts    []int32
+	vars    [2]varEnc
+	bins    int // the bins of the histograms, see binsFor
+	nbins   int // the bins and the latents of the histogram that partition sorts for
+	total   int
+	t       Type
+	measure bool
 }
+
+// Measure makes the pages of the next calls ones that are only measured: their bytes are not
+// written, and their sizes are the ones of the pages Compress writes.
+func (c *Coder) Measure(on bool) { c.measure = on }
 
 // Compress codes the numbers vals, the bits of numbers of type t in their low bits, in chunks
 // of at most ChunkN numbers and pages of about pageN. What it returns is valid until the next
@@ -176,19 +191,8 @@ func (c *Coder) Compress(t Type, vals []uint64, pageN int) []Coded {
 	return c.coded
 }
 
-// toLatent is the order-preserving latent of the bits of a number.
-func (t Type) toLatent(b uint64) uint64 {
-	switch {
-	case t.Float():
-		return t.floatToOrdered(b)
-	case t.Signed():
-		return b ^ t.mid()
-	}
-	return b
-}
-
 func (c *Coder) chunk(vals []uint64, pageN int) {
-	t, n := c.t, len(vals)
+	n := len(vals)
 	pages := (n + pageN - 1) / pageN
 	c.segs = c.segs[:0]
 	for i := range pages {
@@ -206,16 +210,12 @@ func (c *Coder) chunk(vals []uint64, pageN int) {
 	c.bins = binsFor(n) // the plans of the chunk are compared with as many
 	pl := c.choose(vals, n/pages)
 	c.split(pl, vals, c.segs)
-	nb := t.Bits()
-	c.sorted = append(c.sorted[:0], c.prim...)
-	c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-	c.train(&c.vars[0].table, c.sorted, nb)
-	c.vars[0].indexBins()
+	if pages > 1 || len(c.sample) > 1 { // else the sample is the page
+		c.histograms(&c.best, pl)
+	}
+	c.train(&c.vars[0].table, &c.best[0])
 	if pl.mult {
-		c.sorted = append(c.sorted[:0], c.sec...)
-		c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-		c.train(&c.vars[1].table, c.sorted, nb)
-		c.vars[1].indexBins()
+		c.train(&c.vars[1].table, &c.best[1])
 	}
 	c.w = bitWriter{buf: c.out}
 	c.meta(pl)
@@ -247,36 +247,41 @@ func (c *Coder) choose(vals []uint64, pageMin int) plan {
 	hi := min(maxOrder, pageMin-1)
 	best, bestCost := plan{}, math.Inf(1)
 	try := func(p plan) {
-		// a plan has to be 1% smaller to win: the estimate is a sample, and a tie is the simpler plan
-		if cost := c.cost(p, vals, segs); cost < bestCost*0.99 {
-			best, bestCost = p, cost
+		before := math.Inf(1)
+		for o := 0; o <= hi; o++ {
+			p.order = o
+			c.split(p, vals, segs)
+			cost := c.histograms(&c.tried, p)
+			// a plan has to be 1% smaller to win: the estimate is a sample, and a tie is the simpler plan
+			if cost < bestCost*0.99 {
+				best, bestCost = p, cost
+				c.best, c.tried = c.tried, c.best
+			}
+			if cost >= before {
+				return // the crate stops there too: the next order is almost never better
+			}
+			before = cost
 		}
 	}
-	for o := 0; o <= hi; o++ {
-		try(plan{order: o})
-	}
+	try(plan{})
 	if t.Float() {
 		if bb, ok := c.findBase(vals, segs); ok {
-			for o := 0; o <= hi; o++ {
-				try(plan{order: o, mult: true, bits: bb, base: t.floatToOrdered(bb)})
-			}
+			try(plan{mult: true, bits: bb, base: t.floatToOrdered(bb)})
 		}
 	}
 	c.sample = segs
 	return best
 }
 
-// cost is the bits that the sample segs takes under the plan p.
-func (c *Coder) cost(p plan, vals []uint64, segs []seg) float64 {
+// histograms makes the histograms of prim, and of sec when the plan p has it, cuts them, and
+// returns the bits that the latents take.
+func (c *Coder) histograms(h *[2]histogram, p plan) float64 {
 	nb := c.t.Bits()
-	c.split(p, vals, segs)
-	c.sorted = append(c.sorted[:0], c.prim...)
-	c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-	total := c.cut(c.sorted, nb)
+	c.histogram(&h[0], c.prim, c.bins)
+	total := h[0].cut(nb)
 	if p.mult {
-		c.sorted = append(c.sorted[:0], c.sec...)
-		c.sorted, c.sortTmp = sortLatents(c.sorted, c.sortTmp)
-		total += c.cut(c.sorted, nb)
+		c.histogram(&h[1], c.sec, c.bins)
+		total += h[1].cut(nb)
 	}
 	return total
 }
@@ -284,34 +289,57 @@ func (c *Coder) cost(p plan, vals []uint64, segs []seg) float64 {
 // split fills prim and sec with the latents of the segments, and state with their delta states.
 func (c *Coder) split(p plan, vals []uint64, segs []seg) {
 	t := c.t
-	mask, mid := t.mask(), t.mid()
-	c.prim, c.sec, c.state = c.prim[:0], c.sec[:0], c.state[:0]
+	n := 0
 	for _, s := range segs {
-		base := len(c.prim)
-		for _, x := range vals[s.start : s.start+s.n] {
-			if p.mult {
-				l, adj := multLatents(t, p.bits, x)
-				c.prim = append(c.prim, l)
-				c.sec = append(c.sec, adj)
-			} else {
-				c.prim = append(c.prim, t.toLatent(x))
-			}
-		}
-		a := c.prim[base:]
-		for range p.order {
-			c.state = append(c.state, a[0])
-			for i := 0; i+1 < len(a); i++ {
-				a[i] = (a[i+1] - a[i]) & mask
-			}
-			a = a[:len(a)-1]
-		}
-		if p.order > 0 {
-			for i := range a {
-				a[i] = (a[i] + mid) & mask
-			}
-		}
-		c.prim = c.prim[:base+len(a)]
+		n += s.n
 	}
+	c.prim, c.sec, c.state = grow(c.prim, n), c.sec[:0], c.state[:0]
+	at := 0
+	for _, s := range segs {
+		a, src := c.prim[at:at+s.n], vals[s.start:s.start+s.n]
+		switch {
+		case p.mult:
+			for i, x := range src {
+				l, adj := multLatents(t, p.bits, x)
+				a[i] = l
+				c.sec = append(c.sec, adj)
+			}
+		case t.Float():
+			mask, mid, sh := t.mask(), t.mid(), uint(64-t.Bits())
+			for i, x := range src {
+				a[i] = (x ^ (uint64(int64(x<<sh)>>63) | mid)) & mask // floatToOrdered
+			}
+		default:
+			flip := uint64(0)
+			if t.Signed() {
+				flip = t.mid()
+			}
+			for i, x := range src {
+				a[i] = x ^ flip
+			}
+		}
+		at += len(c.delta(a, p.order))
+	}
+	c.prim = c.prim[:at]
+}
+
+// delta replaces the latents a by their consecutive deltas of this order, whose first latents
+// go to state.
+func (c *Coder) delta(a []uint64, order int) []uint64 {
+	mask, mid := c.t.mask(), uint64(0)
+	for o := range order {
+		if o == order-1 {
+			mid = c.t.mid() // the last deltas are signed: the middle of the range is their zero
+		}
+		prev := a[0]
+		c.state = append(c.state, prev)
+		for i, x := range a[1:] {
+			a[i] = (x - prev + mid) & mask
+			prev = x
+		}
+		a = a[:len(a)-1]
+	}
+	return a
 }
 
 // toFloat64 is the float of the bits of a number of type t.
@@ -422,34 +450,6 @@ func upper(s []uint64, x uint64) int {
 	return lo
 }
 
-// unoptimized cuts the sorted latents s into bins of about the same number of latents, kept
-// whole around the values that repeat: their bounds are in upos.
-func (c *Coder) unoptimized(s []uint64) {
-	m := len(s)
-	c.upos = append(c.upos[:0], 0)
-	last := 0
-	for k := 1; k < c.bins; k++ {
-		p := k * m / c.bins
-		if p <= last || p >= m {
-			continue
-		}
-		if s[p-1] == s[p] {
-			a, b := lower(s, s[p]), upper(s, s[p])
-			if a > last && p-a <= b-p {
-				p = a
-			} else {
-				p = b
-			}
-			if p <= last || p >= m {
-				continue
-			}
-		}
-		c.upos = append(c.upos, p)
-		last = p
-	}
-	c.upos = append(c.upos, m)
-}
-
 // binsFor is the bins that the histograms of a chunk of n numbers start from, as many as the
 // crate takes (choose_unoptimized_bins_log): maxBins from 4096 numbers, fewer under. The search of
 // the cut is quadratic in them, and most of the chunks are the ones of a sample of about a
@@ -470,58 +470,30 @@ func ansEst(m int) int {
 	return min(maxANSEst, bits.Len(uint(m-1)))
 }
 
-// cut looks for the bins of the sorted latents s that take the fewest bits, and returns those
-// bits, an estimate. The bins are in from, by their bounds in upos.
-func (c *Coder) cut(s []uint64, nb int) float64 {
-	m := len(s)
-	meta := float64(ansEst(m) + nb + bits.Len(uint(nb)))
-	c.unoptimized(s)
-	// the cut of those that takes the fewest bits
-	nu := len(c.upos) - 1
-	c.dp, c.from = grow(c.dp, nu+1), grow(c.from, nu+1)
-	c.dp[0] = 0
-	lm := math.Log2(float64(m))
-	for k := len(c.logs); k <= m; k++ { // a count is at most m: its logarithm is computed once
-		c.logs = append(c.logs, math.Log2(float64(k)))
-	}
-	logs := c.logs
-	for i := 1; i <= nu; i++ {
-		hiV := s[c.upos[i]-1]
-		best, from := math.Inf(1), 0
-		for j := range i {
-			n := c.upos[i] - c.upos[j]
-			cost := c.dp[j] + float64(n)*(lm-logs[n]+float64(bits.Len64(hiV-s[c.upos[j]]))) + meta
-			if cost < best {
-				best, from = cost, j
-			}
-		}
-		c.dp[i], c.from[i] = best, int32(from)
-	}
-	return c.dp[nu]
-}
-
-// train makes the bins and the tANS table of the sorted latents s.
-func (c *Coder) train(tb *table, s []uint64, nb int) {
-	c.cut(s, nb)
-	nu := len(c.upos) - 1
+// train makes the bins and the tANS table of the latents whose histogram is h.
+func (c *Coder) train(tb *table, h *histogram) {
 	c.cuts = c.cuts[:0]
-	for i := nu; i > 0; i = int(c.from[i]) {
-		c.cuts = append(c.cuts, int32(i))
+	for i := int32(len(h.lows)); i > 0; i = h.from[i] {
+		c.cuts = append(c.cuts, i)
 	}
 	slices.Reverse(c.cuts)
 	nBins := len(c.cuts)
 	tb.lowers, tb.offBits = grow(tb.lowers, nBins), grow(tb.offBits, nBins)
 	tb.counts = grow(tb.counts, nBins)
-	prev := 0
+	tb.maxOff = 0
+	prev := int32(0)
 	for b, cut := range c.cuts {
-		lo, hi := c.upos[prev], c.upos[cut]
-		tb.lowers[b] = s[lo]
-		tb.offBits[b] = uint8(bits.Len64(s[hi-1] - s[lo]))
-		tb.counts[b] = hi - lo
-		prev = int(cut)
+		tb.lowers[b] = h.lows[prev]
+		off := bits.Len64(h.highs[cut-1] - h.lows[prev])
+		tb.offBits[b] = uint8(off)
+		tb.maxOff = max(tb.maxOff, off)
+		tb.counts[b] = int(h.pos[cut] - h.pos[prev])
+		prev = cut
 	}
-	tb.quantize(len(s), ansEst(len(s)))
+	n := int(h.pos[prev])
+	tb.quantize(n, ansEst(n))
 	tb.build()
+	tb.indexBins(h.highs[len(h.highs)-1]-h.lows[0], n)
 }
 
 // quantize turns the counts of the bins into the weights of a tANS table of 2^est states, more
@@ -582,95 +554,78 @@ func (tb *table) build() {
 	nBins := len(tb.weights)
 	tb.sym = grow(tb.sym, size)
 	spreadSymbols(tb.sym, tb.weights)
-	tb.start = grow(tb.start, nBins+1)
-	tb.start[0] = 0
-	for sym, w := range tb.weights {
-		tb.start[sym+1] = tb.start[sym] + int32(w)
-	}
 	// cnt is where the next state of each symbol goes
 	tb.cnt = grow(tb.cnt, nBins)
-	for sym := range tb.cnt {
-		tb.cnt[sym] = uint32(tb.start[sym])
+	at := uint32(0)
+	for b, w := range tb.weights {
+		tb.cnt[b] = at
+		// The decoder goes to a state from the state of the bin whose range holds it: the one
+		// whose base is the high bits of the state, as many as make a number from the weight
+		// of the bin to twice it. The low bits, k or k-1 of them, are what the decoder reads.
+		k := tb.ansLog + 1 - bits.Len32(w)
+		tb.codes[b] = binCode{
+			lower: tb.lowers[b], offBits: tb.offBits[b],
+			nb: uint32(k)<<16 - w<<k, next: int32(at) - int32(w),
+		}
+		at += w
 	}
-	tb.byBase = grow(tb.byBase, size)
 	for state, sym := range tb.sym {
-		tb.byBase[tb.cnt[sym]] = uint32(state)
+		tb.states[tb.cnt[sym]] = uint16(size + state)
 		tb.cnt[sym]++
 	}
 }
 
-// binBuckets is the number of parts the range of the lowers of a table is cut in.
-const binBuckets = 256
+// maxDirect is the largest range of the latents whose bins are in a table: it is read for each
+// latent, so it stays in the first level cache.
+const maxDirect = 1 << 13
 
-// indexBins fills the index of the bins: the bin of the first value of each part of the range
-// of the lowers, and one more that is the last bin.
-func (tb *table) indexBins() {
-	lo, last := tb.lowers[0], len(tb.lowers)-1
-	tb.indexShift = uint(max(bits.Len64(tb.lowers[last]-lo)-bits.Len(binBuckets-1), 0))
-	bin := 0
-	for b := range binBuckets {
-		// counted from the first lower: the end of the range may be past the largest number
-		first := uint64(b) << tb.indexShift
-		for bin < last && tb.lowers[bin+1]-lo <= first {
-			bin++
+// indexBins prepares the search of the bins of n latents, whose largest is span over the first
+// lower.
+func (tb *table) indexBins(span uint64, n int) {
+	tb.binOf, tb.search = tb.binOf[:0], tb.search[:0]
+	last := len(tb.lowers) - 1
+	if span < uint64(min(maxDirect, 4*n)) {
+		tb.binOf = grow(tb.binOf, int(span)+1)
+		at := tb.binOf
+		for b, lower := range tb.lowers {
+			end := span + 1
+			if b < last {
+				end = tb.lowers[b+1] - tb.lowers[0]
+			}
+			run := at[lower-tb.lowers[0] : end]
+			for i := range run {
+				run[i] = uint8(b)
+			}
 		}
-		tb.index[b] = int32(bin)
+		return
 	}
-	tb.index[binBuckets] = int32(last)
+	tb.search = append(tb.search, tb.lowers...)
+	for len(tb.search)&(len(tb.search)-1) != 0 {
+		tb.search = append(tb.search, math.MaxUint64)
+	}
 }
 
-// bin is the index of the bin of x, a latent the bins were made from: the last bin whose
-// lower is at most x, looked for among the bins of the part of the range x is in.
-func (tb *table) bin(x uint64) int {
-	b := min((x-tb.lowers[0])>>tb.indexShift, binBuckets-1)
-	lo, hi := int(tb.index[b]), int(tb.index[b+1])
-	for lo < hi {
-		if mid := (lo + hi + 1) / 2; tb.lowers[mid] <= x {
-			lo = mid
-		} else {
-			hi = mid - 1
+// binsOf finds the bin of each of the latents lat, which the bins were made from: the last bin
+// whose lower is at most the latent.
+func (tb *table) binsOf(out []uint8, lat []uint64) {
+	out = out[:len(lat)]
+	if len(tb.binOf) > 0 {
+		lo := tb.lowers[0]
+		binOf := tb.binOf
+		for i, x := range lat {
+			out[i] = binOf[x-lo]
 		}
+		return
 	}
-	return lo
-}
-
-// radixMin is the number of latents from which they are sorted a byte at a time.
-const radixMin = 1 << 10
-
-// sortLatents sorts s and returns it, with tmp, a buffer of the same size that it used: the
-// two may have been swapped. Many latents are sorted a byte at a time, from the low one, and
-// only on the bytes that are not the same in all of them: the latents of a chunk are close.
-func sortLatents(s, tmp []uint64) (sorted, buf []uint64) {
-	if len(s) < radixMin {
-		slices.Sort(s)
-		return s, tmp
+	last := len(tb.lowers) - 1
+	for i, x := range lat {
+		b := 0
+		for step := len(tb.search) / 2; step > 0; step /= 2 {
+			_, under := bits.Sub64(x, tb.search[b+step], 0)
+			b += step & (int(under) - 1)
+		}
+		out[i] = uint8(min(b, last)) // the largest number is not under the lowers past the last
 	}
-	tmp = grow(tmp, len(s))
-	var diff uint64
-	for _, x := range s {
-		diff |= x ^ s[0]
-	}
-	var count [256]int
-	for shift := uint(0); shift < 64; shift += 8 {
-		if diff>>shift&0xff == 0 {
-			continue
-		}
-		count = [256]int{}
-		for _, x := range s {
-			count[x>>shift&0xff]++
-		}
-		pos := 0
-		for i := range count {
-			count[i], pos = pos, pos+count[i]
-		}
-		for _, x := range s {
-			d := x >> shift & 0xff
-			tmp[count[d]] = x
-			count[d]++
-		}
-		s, tmp = tmp, s
-	}
-	return s, tmp
 }
 
 // meta writes the metadata of a chunk.
@@ -707,37 +662,51 @@ func (c *Coder) writeVar(tb *table) {
 	}
 }
 
-// symbols finds the symbols of the latents lat of a page, and the states of the tANS coder: it
+// symbols finds the bins of the latents lat of a page, and the states of the tANS coder: it
 // goes through the latents of each of its lanes backwards, from any state, choosing for each
 // the state of its bin that leads to the next one. What the decoder reads is then the bits that
 // say where in the range of the state it goes to.
 func (v *varEnc) symbols(lat []uint64) {
 	n := len(lat)
-	v.ansV, v.ansN = grow(v.ansV, n), grow(v.ansN, n)
-	v.offV, v.offN = grow(v.offV, n), grow(v.offN, n)
+	v.bins, v.ans = grow(v.bins, n), grow(v.ans, n)
+	v.binsOf(v.bins, lat)
 	size := uint32(1) << v.ansLog
-	for lane := range interleaving {
-		to := uint32(0)
-		if lane < n {
-			for i := lane + (n-1-lane)/interleaving*interleaving; i >= 0; i -= interleaving {
-				b := v.bin(lat[i])
-				// The decoder goes to the state to from the state of the bin whose range
-				// holds it: the one whose base is the high bits of to, as many as make a
-				// number from the weight of the bin to twice it. The low bits are what
-				// the decoder reads.
-				w, x := v.weights[b], to+size
-				k := bits.Len32(x) - bits.Len32(w)
-				if x>>k < w {
-					k--
-				}
-				st := v.byBase[v.start[b]+int32(x>>k-w)]
-				v.ansV[i], v.ansN[i] = x&(1<<k-1), uint8(k)
-				v.offV[i], v.offN[i] = lat[i]-v.lowers[b], v.offBits[b]
-				to = st
-			}
-		}
-		v.init[lane] = to
+	x := [interleaving]uint32{size, size, size, size}
+	whole := n &^ (interleaving - 1)
+	for i := n - 1; i >= whole; i-- {
+		v.ans[i], x[i-whole] = v.encode(v.bins[i], x[i-whole])
 	}
+	x0, x1, x2, x3 := x[0], x[1], x[2], x[3]
+	for i := whole - interleaving; i >= 0; i -= interleaving {
+		b, out := v.bins[i:i+interleaving:i+interleaving], v.ans[i:i+interleaving:i+interleaving]
+		out[3], x3 = v.encode(b[3], x3)
+		out[2], x2 = v.encode(b[2], x2)
+		out[1], x1 = v.encode(b[1], x1)
+		out[0], x0 = v.encode(b[0], x0)
+	}
+	v.init = [interleaving]uint32{x0 - size, x1 - size, x2 - size, x3 - size}
+}
+
+// encode is the bits that the state x writes for a latent of the bin b, their number above
+// them, and the state it goes to.
+func (tb *table) encode(b uint8, x uint32) (out, next uint32) {
+	c := &tb.codes[b]
+	k := (x + c.nb) >> 16 & 31
+	return x&(1<<k-1) | k<<16, uint32(tb.states[(uint32(c.next)+x>>k)&(1<<maxANSEst-1)])
+}
+
+// pageBits is the bits of the latents of a page: the ones of the states, and the offsets.
+func (v *varEnc) pageBits() int {
+	total := uint32(0)
+	for _, a := range v.ans {
+		total += a >> 16
+	}
+	if v.maxOff > 0 {
+		for _, b := range v.bins {
+			total += uint32(v.codes[b].offBits)
+		}
+	}
+	return int(total)
 }
 
 // page writes the page i, of n numbers: the bodies of its latent variables.
@@ -747,8 +716,10 @@ func (c *Coder) page(p plan, i, n int, prim, sec []uint64) {
 	if p.mult {
 		nv = 2
 	}
+	total := 0
 	for k := range nv {
 		c.vars[k].symbols(body[k])
+		total += c.vars[k].pageBits()
 	}
 	w := &c.w
 	w.buf = c.out
@@ -762,18 +733,122 @@ func (c *Coder) page(p plan, i, n int, prim, sec []uint64) {
 		}
 	}
 	w.align()
+	at, size := len(w.buf), (total+7)/8
+	c.out = slices.Grow(w.buf, size+8)[:at+size] // a word is written at the last byte
+	if c.measure {
+		return
+	}
+	b := packer{buf: c.out[at : at+size+8]}
 	for start := 0; start < n; start += batchN {
 		for k := range nv {
 			v := &c.vars[k]
-			end := min(start+batchN, len(body[k]))
-			for j := start; j < end; j++ {
-				w.write(uint64(v.ansV[j]), int(v.ansN[j]))
-			}
-			for j := start; j < end; j++ {
-				w.write(v.offV[j], int(v.offN[j]))
+			if end := min(start+batchN, len(body[k])); start < end {
+				b.states(v.ans[start:end])
+				b.offsets(v, body[k][start:end], v.bins[start:end])
 			}
 		}
 	}
-	w.align()
-	c.out = w.buf
+	b.word()
+}
+
+// packer writes a little-endian bit stream in a buffer that is large enough for it and for 8
+// bytes more.
+type packer struct {
+	buf []byte
+	acc uint64 // the bits that are not written, under 8 of them between two calls
+	n   uint
+	pos int
+}
+
+func (b *packer) word() { binary.LittleEndian.PutUint64(b.buf[b.pos:], b.acc) }
+
+// states writes the bits of the tANS coder: at most maxANSEst of them a latent, so the ones of
+// four latents and of the byte before are written at once.
+func (b *packer) states(ans []uint32) {
+	acc, n, pos, buf := b.acc, b.n, b.pos, b.buf
+	for ; len(ans) >= 4; ans = ans[4:] {
+		a0, a1, a2, a3 := ans[0], ans[1], ans[2], ans[3]
+		acc |= uint64(a0&0xffff) << (n & 63)
+		n += uint(a0 >> 16)
+		acc |= uint64(a1&0xffff) << (n & 63)
+		n += uint(a1 >> 16)
+		acc |= uint64(a2&0xffff) << (n & 63)
+		n += uint(a2 >> 16)
+		acc |= uint64(a3&0xffff) << (n & 63)
+		n += uint(a3 >> 16)
+		binary.LittleEndian.PutUint64(buf[pos:], acc)
+		pos += int(n >> 3)
+		acc >>= n &^ 7 & 63
+		n &= 7
+	}
+	for _, a := range ans {
+		acc |= uint64(a&0xffff) << (n & 63)
+		n += uint(a >> 16)
+	}
+	b.acc, b.n, b.pos = acc, n, pos
+	b.flush()
+}
+
+// flush writes the whole bytes of acc.
+func (b *packer) flush() {
+	b.word()
+	b.pos += int(b.n >> 3)
+	b.acc >>= b.n &^ 7 & 63
+	b.n &= 7
+}
+
+// offsets writes the offsets of the latents lat in their bins.
+func (b *packer) offsets(v *varEnc, lat []uint64, bins []uint8) {
+	if v.maxOff == 0 {
+		return
+	}
+	bins = bins[:len(lat)]
+	if v.maxOff > 56 {
+		b.wideOffsets(v, lat, bins)
+		return
+	}
+	acc, n, pos, buf := b.acc, b.n, b.pos, b.buf
+	if v.maxOff <= 14 {
+		for ; len(lat) >= 4; lat, bins = lat[4:], bins[4:] {
+			c0, c1, c2, c3 := &v.codes[bins[0]], &v.codes[bins[1]], &v.codes[bins[2]], &v.codes[bins[3]]
+			acc |= (lat[0] - c0.lower) << (n & 63)
+			n += uint(c0.offBits)
+			acc |= (lat[1] - c1.lower) << (n & 63)
+			n += uint(c1.offBits)
+			acc |= (lat[2] - c2.lower) << (n & 63)
+			n += uint(c2.offBits)
+			acc |= (lat[3] - c3.lower) << (n & 63)
+			n += uint(c3.offBits)
+			binary.LittleEndian.PutUint64(buf[pos:], acc)
+			pos += int(n >> 3)
+			acc >>= n &^ 7 & 63
+			n &= 7
+		}
+	}
+	for i, x := range lat {
+		c := &v.codes[bins[i]]
+		acc |= (x - c.lower) << (n & 63)
+		n += uint(c.offBits)
+		binary.LittleEndian.PutUint64(buf[pos:], acc)
+		pos += int(n >> 3)
+		acc >>= n &^ 7 & 63
+		n &= 7
+	}
+	b.acc, b.n, b.pos = acc, n, pos
+}
+
+// wideOffsets is offsets for the ones that may not fit the 56 bits that acc has free: the low 32
+// bits are written first, then the others.
+func (b *packer) wideOffsets(v *varEnc, lat []uint64, bins []uint8) {
+	for i, x := range lat {
+		c := &v.codes[bins[i]]
+		x -= c.lower
+		low := uint(min(c.offBits, 32))
+		b.acc |= x & (1<<low - 1) << b.n
+		b.n += low
+		b.flush()
+		b.acc |= x >> 32 << b.n
+		b.n += uint(c.offBits) - low
+		b.flush()
+	}
 }

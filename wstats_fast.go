@@ -2,6 +2,7 @@ package vortex
 
 import (
 	"bytes"
+	"encoding/binary"
 
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
@@ -32,25 +33,77 @@ func scanNumbers[T unsafex.Number](v []T, nulls []bool, lo, hi int) (imin, imax,
 	return imin, imax, nans
 }
 
-// scanBytes is ranger.scan for strings, binary and uuids: the rows of the first smallest and
-// of the first largest value of the valid rows lo to hi (-1 when there is none). A value under
-// the smallest is not over the largest, so most rows take one comparison.
-func scanBytes(v [][]byte, nulls []bool, lo, hi int) (imin, imax int) {
+// scanBools is ranger.scan for booleans: it stops once it has met both.
+func scanBools(v, nulls []bool, lo, hi int) (imin, imax int) {
 	imin, imax = -1, -1
-	var least, most []byte
 	for i := lo; i < hi; i++ {
-		x := v[i]
 		switch {
-		case nulls != nil && nulls[i]:
+		case isNull(nulls, i):
 		case imin < 0:
-			imin, imax, least, most = i, i, x, x
-		case bytes.Compare(x, least) < 0:
-			imin, least = i, x
-		case bytes.Compare(x, most) > 0:
-			imax, most = i, x
+			imin, imax = i, i
+		case v[i] != v[imin]:
+			if v[i] {
+				return imin, i
+			}
+			return i, imax
 		}
 	}
 	return imin, imax
+}
+
+// scanBytes is ranger.scan for strings, binary and uuids: the rows of the first smallest and
+// of the first largest value of the valid rows lo to hi (-1 when there is none). Most rows are
+// told from both by their first 8 bytes, read as one number, or by the 8 next ones.
+func scanBytes(v [][]byte, nulls []bool, lo, hi int) (imin, imax int) {
+	imin, imax = -1, -1
+	var least, most []byte
+	var lead, last lead16 // of least and of most
+	for i := lo; i < hi; i++ {
+		if nulls != nil && nulls[i] {
+			continue
+		}
+		x := v[i]
+		p := prefix(x)
+		if p > lead.p && p < last.p {
+			continue
+		}
+		key := lead16{p: p}
+		if len(x) > 8 {
+			key.q = prefix(x[8:])
+		}
+		switch {
+		case imin < 0:
+			imin, imax, least, most, lead, last = i, i, x, x, key, key
+		case key.under(lead) || key == lead && bytes.Compare(x, least) < 0:
+			imin, least, lead = i, x, key
+		case last.under(key) || key == last && bytes.Compare(x, most) > 0:
+			imax, most, last = i, x, key
+		}
+	}
+	return imin, imax
+}
+
+// lead16 is the first 16 bytes of a value, as two numbers (see prefix).
+type lead16 struct{ p, q uint64 }
+
+// under says whether k is under l: the value of k is then under the value of l.
+func (k lead16) under(l lead16) bool { return k.p < l.p || k.p == l.p && k.q < l.q }
+
+// prefix is the first 8 bytes of x, the first one the highest, then zeroes when x is shorter: two
+// values whose prefixes differ are in the order of their prefixes.
+func prefix(x []byte) uint64 {
+	n := len(x)
+	switch {
+	case n >= 8:
+		return binary.BigEndian.Uint64(x)
+	case n >= 4: // two reads of 4 bytes, on some of the same bytes under 8
+		return uint64(binary.BigEndian.Uint32(x))<<32 | uint64(binary.BigEndian.Uint32(x[n-4:]))<<(8*(8-n))
+	case n >= 2:
+		return uint64(binary.BigEndian.Uint16(x))<<48 | uint64(binary.BigEndian.Uint16(x[n-2:]))<<(8*(8-n))
+	case n == 1:
+		return uint64(x[0]) << 56
+	}
+	return 0
 }
 
 // sortedBytes reports whether no value of v is under the one before.

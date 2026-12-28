@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"hash/maphash"
 	"math/bits"
-	"sync"
 
 	"github.com/fclairamb/vortex-go/internal/encode"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -148,7 +148,8 @@ func sampled[T any](
 	sv, sn := r.sample(c, v), c.sampleNulls(nulls, sampleRuns(len(v), func(int, int) {}))
 	plain := r.cost(sv, sn)
 	best, bestCost := sPlain, plain
-	trial := at{e: c.trial, depth: x.depth, trial: true, parent: x.parent, excl: x.excl}
+	e := trials.Get()
+	trial := at{e: e, depth: x.depth, trial: true, parent: x.parent, excl: x.excl}
 	for _, s := range l.s[:l.n] {
 		if deferred && s == sDict {
 			continue
@@ -159,8 +160,9 @@ func sampled[T any](
 				best, bestCost = s, k
 			}
 		}
-		c.trial.Reset()
+		e.Reset()
 	}
+	trials.Put(e)
 	c.raw.restore(raw)
 	c.nulls.restore(bools)
 	c.bins.restore(bins)
@@ -274,7 +276,6 @@ func numberCost[T encode.Number](v []T, nulls []bool) int {
 
 // intStats is what the candidates of integers depend on.
 type intStats struct {
-	runs     int  // the runs of equal rows
 	valid    int  // the rows that are not null
 	packW    int  // the bits of the largest valid value
 	forW     int  // the bits of the largest minus the smallest valid value
@@ -283,6 +284,7 @@ type intStats struct {
 	negative bool // the smallest valid value is negative
 	minZero  bool // the smallest valid value is zero
 	counted  bool // distinct and top are counted
+	long     bool // the runs of equal rows are long enough for run-end and RLE
 }
 
 // nullDominated says whether more than nine tenths of the rows rows are null: a sparse array
@@ -307,7 +309,7 @@ type valueSet struct {
 	count [2][]int32 // the rows of the value of each slot, 0 for an empty slot
 }
 
-var valueSets = sync.Pool{New: func() any { return new(valueSet) }}
+var valueSets = stash.Pool[*valueSet]{New: func() *valueSet { return new(valueSet) }}
 
 // table is table i of the set, of size empty slots.
 func (s *valueSet) table(i, size int) ([]uint64, []int32) {
@@ -327,7 +329,7 @@ const firstSlots = 1 << 10
 // array is tried: more than half of the values are distinct, and the most frequent one cannot
 // be nine tenths of them.
 func spread[T encode.Int](v []T, nulls []bool, st *intStats) {
-	s := valueSets.Get().(*valueSet)
+	s := valueSets.Get()
 	defer valueSets.Put(s)
 	// the table has an empty slot for each value it holds, so that it always has one: it
 	// stops at the value that makes more than half of them distinct, and integers of 8 or 16
@@ -400,9 +402,6 @@ func (st intStats) framed() bool {
 	return st.valid > 0 && !st.minZero && (st.negative || st.forW < st.packW)
 }
 
-// long says whether the runs of rows rows are long enough for run-end and RLE.
-func (st intStats) long(rows int) bool { return st.valid > 0 && rows >= runThreshold*st.runs }
-
 func statsOfInts[T encode.Int](v []T, nulls []bool) intStats {
 	if b, ok := any(v).([]uint8); ok && nulls == nil && len(b) > 0 {
 		return statsOfBytes(b)
@@ -415,20 +414,16 @@ func statsOfWords[T encode.Int](v []T, nulls []bool) intStats {
 	var st intStats
 	var lo, hi T
 	if nulls == nil && len(v) > 0 {
-		// No null: a row is one comparison with the row before, a minimum and a maximum.
 		lo, hi = v[0], v[0]
-		prev, runs := v[0], 1
-		for _, x := range v[1:] {
-			if x != prev {
-				runs++
-			}
-			lo, hi, prev = min(lo, x), max(hi, x), x
+		for _, x := range v {
+			lo, hi = min(lo, x), max(hi, x)
 		}
-		st.runs, st.valid = runs, len(v)
+		st.valid, st.long = len(v), longRuns(v)
 	} else {
+		runs := 0
 		for i, x := range v {
 			if i == 0 || isNull(nulls, i) != isNull(nulls, i-1) || !isNull(nulls, i) && x != v[i-1] {
-				st.runs++
+				runs++
 			}
 			if isNull(nulls, i) {
 				continue
@@ -441,6 +436,7 @@ func statsOfWords[T encode.Int](v []T, nulls []bool) intStats {
 			}
 			st.valid++
 		}
+		st.long = st.valid > 0 && len(v) >= runThreshold*runs
 	}
 	mask := ^uint64(0) >> (64 - 8*unsafex.Size[T]())
 	var zero T
@@ -450,41 +446,39 @@ func statsOfWords[T encode.Int](v []T, nulls []bool) intStats {
 	return st
 }
 
+// longRuns says whether the runs of equal values of v, which has no null, are long enough for run-end
+// and RLE. It stops at the run that is one too many: of values that change at every row, it reads a
+// quarter.
+func longRuns[T encode.Number](v []T) bool {
+	const step = 256
+	runs, most := 1, len(v)/runThreshold
+	for i := 1; i < len(v) && runs <= most; i += step {
+		prev := v[i-1]
+		for _, x := range v[i:min(i+step, len(v))] {
+			if x != prev {
+				runs++
+			}
+			prev = x
+		}
+	}
+	return runs <= most
+}
+
 // statsOfBytes is statsOfInts for bytes with no null, the bytes of a uuid column say: the
-// smallest and the largest come from the counts of the 256 values, and the runs from the
-// bytes 8 at a time.
+// smallest and the largest are found among the 256 values.
 func statsOfBytes(v []uint8) intStats {
-	c := encode.ByteCounts(v)
+	seen := encode.SeenBytes(v)
 	lo, hi := 0, 255
-	for c[lo] == 0 {
+	for !seen[lo] {
 		lo++
 	}
-	for c[hi] == 0 {
+	for !seen[hi] {
 		hi--
 	}
 	return intStats{
-		valid: len(v), runs: runsOfBytes(v), minZero: lo == 0,
+		valid: len(v), long: longRuns(v), minZero: lo == 0,
 		packW: bits.Len(uint(hi)), forW: bits.Len(uint(hi - lo)),
 	}
-}
-
-// runsOfBytes is the number of runs of equal bytes of v, which is not empty: one more than
-// the bytes that differ from the one before. Eight bytes are compared with the eight before
-// them in one exclusive or, whose bytes that are not zero are counted: the high bit of a
-// byte of (x&low7)+low7 | x is set when the byte of x is not zero.
-func runsOfBytes(v []uint8) int {
-	const low7 = 0x7f7f7f7f7f7f7f7f
-	runs, i := 1, 1
-	for ; i+8 <= len(v); i += 8 {
-		x := binary.LittleEndian.Uint64(v[i:]) ^ binary.LittleEndian.Uint64(v[i-1:])
-		runs += bits.OnesCount64(((x&low7 + low7) | x) &^ low7)
-	}
-	for ; i < len(v); i++ {
-		if v[i] != v[i-1] {
-			runs++
-		}
-	}
-	return runs
 }
 
 // constantNumbers is the constant array of the numbers v, under their validity when the compressor
@@ -522,7 +516,7 @@ func ints[T encode.Int](c *Compressor, x at, p PType, v []T, nulls []bool, zigza
 // (vortex-btrblocks/src/session.rs), which wins the ties.
 func intCands(c *Compressor, st intStats, x at, p PType, rows int, signed bool) cands {
 	valid := st.valid > 0
-	runs := st.long(rows)
+	runs := st.long
 	cascade := x.cascades()
 	var l cands
 	l.add(sFoR, cascade && st.framed() && x.takes(sFoR))
@@ -576,14 +570,14 @@ func floats[T encode.Float](c *Compressor, x at, p PType, v []T, nulls []bool) *
 	if n, ok := constantNumbers(c, x, v, nulls); ok && cost(n) < numberCost(v, nulls) {
 		return n
 	}
-	runs, valid := runsOf(v, nulls)
+	long, valid := runsOf(v, nulls)
 	cascade := x.cascades()
 	var l cands
 	l.add(sALP, cascade && valid > 0)
 	l.add(sALPRD, valid > 0)
 	l.add(sDict, x.dict() && valid > 0 && (!x.trial || floatsDict(v, nulls, valid)))
 	l.add(sSparse, x.parent != sSparse && valid > 0 && 10*(len(v)-valid) > 9*len(v)) // dominated by nulls
-	l.add(sRLE, cascade && valid > 0 && len(v) >= runThreshold*runs && !c.limit.NoRLE && x.takes(sRLE))
+	l.add(sRLE, cascade && valid > 0 && long && !c.limit.NoRLE && x.takes(sRLE))
 	l.add(sPco, valid > 0 && c.pco(p.Width()))
 	l.add(sZstd, c.zstd())
 	apply := func(x at, s scheme, v []T, nulls []bool) *encode.Node { return applyFloat(c, x, p, s, v, nulls) }
@@ -602,8 +596,12 @@ func floatsDict[T encode.Float](v []T, nulls []bool, valid int) bool {
 	return st.dict()
 }
 
-// runsOf is the runs of equal rows of v, and its valid rows.
-func runsOf[T encode.Float](v []T, nulls []bool) (runs, valid int) {
+// runsOf says whether the runs of equal rows of v are long enough for RLE, and is its valid rows.
+func runsOf[T encode.Float](v []T, nulls []bool) (long bool, valid int) {
+	if nulls == nil {
+		return longRuns(v), len(v)
+	}
+	runs := 0
 	for i := range v {
 		if i == 0 || isNull(nulls, i) != isNull(nulls, i-1) || !isNull(nulls, i) && v[i] != v[i-1] {
 			runs++
@@ -612,7 +610,7 @@ func runsOf[T encode.Float](v []T, nulls []bool) (runs, valid int) {
 			valid++
 		}
 	}
-	return runs, valid
+	return len(v) >= runThreshold*runs, valid
 }
 
 // applyFloat is the array of floats of scheme s.
