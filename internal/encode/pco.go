@@ -1,6 +1,8 @@
 package encode
 
 import (
+	"slices"
+
 	"github.com/fclairamb/vortex-go/internal/pco"
 	"github.com/fclairamb/vortex-go/internal/protowire"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
@@ -47,24 +49,47 @@ func Pco[T Number](e *Encoder, v []T, nulls []bool) *Node {
 	return n
 }
 
+// pcoBits is the bits of the numbers of v that are not null, in buf or where they are.
+func pcoBits[T Number](buf *[]uint64, v []T, nulls []bool) []uint64 {
+	src := unsafex.Bytes(v)
+	switch unsafex.Size[T]() {
+	case 2:
+		return pcoWiden(buf, unsafex.Slice[uint16](src), nulls)
+	case 4:
+		return pcoWiden(buf, unsafex.Slice[uint32](src), nulls)
+	}
+	vals := unsafex.Slice[uint64](src)
+	if nulls == nil {
+		return vals
+	}
+	return pcoWiden(buf, vals, nulls)
+}
+
+func pcoWiden[U uint16 | uint32 | uint64](buf *[]uint64, v []U, nulls []bool) []uint64 {
+	out := slices.Grow((*buf)[:0], len(v))[:len(v)]
+	*buf = out
+	if nulls == nil {
+		for i, x := range v {
+			out[i] = uint64(x)
+		}
+		return out
+	}
+	n := 0
+	for i, null := range nulls[:len(v)] {
+		out[n] = uint64(v[i])
+		if !null {
+			n++
+		}
+	}
+	return out[:n]
+}
+
 // pcoNode returns the node, and the bytes of its chunk metadata buffers.
 func pcoNode[T Number](e *Encoder, v []T, nulls []bool) (*Node, int) {
 	st := pcoStates.Get().(*pcoState)
 	defer pcoStates.Put(st)
-	w := unsafex.Size[T]()
-	src := unsafex.Bytes(v)
-	st.vals = st.vals[:0]
-	for i := range v {
-		if isNull(nulls, i) {
-			continue
-		}
-		var b uint64
-		for k := 0; k < w; k++ {
-			b |= uint64(src[i*w+k]) << (8 * k)
-		}
-		st.vals = append(st.vals, b)
-	}
-	coded := st.coder.Compress(pcoType[T](), st.vals, pcoValuesPerPage)
+	st.coder.Measure(e.measure)
+	coded := st.coder.Compress(pcoType[T](), pcoBits(&st.vals, v, nulls), pcoValuesPerPage)
 	node := e.node(IDPco)
 	meta := protowire.AppendBytes(e.tmp[:0], 1, pco.WriteHeader(e.tmp2[:0]))
 	metaBytes := 0

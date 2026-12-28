@@ -154,9 +154,9 @@ const minBlock = 16 << 10
 // New returns an Encoder.
 func New() *Encoder { return &Encoder{seed: maphash.MakeSeed()} }
 
-// Measure makes the arrays of e ones that are only measured, never read: bit-packing leaves
-// the bytes of its values and of its patches unwritten, in buffers of the right sizes. The
-// compressor measures its candidates on a sample that way.
+// Measure makes the arrays of e ones that are only measured, never read: bit-packing and Pco
+// leave the bytes of their values unwritten, in buffers of the right sizes. The compressor
+// measures its candidates on a sample that way.
 func (e *Encoder) Measure() { e.measure = true }
 
 // Reset frees the nodes and buffers of the earlier calls, which must not be used any more.
