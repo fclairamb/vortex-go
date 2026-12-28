@@ -86,7 +86,7 @@ func pcoWiden[U uint16 | uint32 | uint64](buf *[]uint64, v []U, nulls []bool) []
 
 // pcoNode returns the node, and the bytes of its chunk metadata buffers.
 func pcoNode[T Number](e *Encoder, v []T, nulls []bool) (*Node, int) {
-	st := pcoStates.Get().(*pcoState)
+	st := pcoStates.Get()
 	defer pcoStates.Put(st)
 	st.coder.Measure(e.measure)
 	coded := st.coder.Compress(pcoType[T](), pcoBits(&st.vals, v, nulls), pcoValuesPerPage)
