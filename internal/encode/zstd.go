@@ -6,6 +6,7 @@ import (
 	"github.com/klauspost/compress/zstd"
 
 	"github.com/fclairamb/vortex-go/internal/protowire"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -14,17 +15,37 @@ import (
 // the frames: the bytes of the numbers, or each string as a u32 length and its bytes.
 const zstdValuesPerFrame = 8192
 
-// zstdEncoder is the encoder of an Encoder, made on the first use and kept: its pool of
-// compression states makes a running Encoder allocate nothing.
-func (e *Encoder) zstdEncoder() *zstd.Encoder {
-	if e.zenc == nil {
-		// the options are constants: they cannot fail
-		// a single segment declares its content size, which the reference needs, even for the
-		// frames of under 256 bytes that the encoder writes without it otherwise
-		e.zenc, _ = zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault),
-			zstd.WithEncoderConcurrency(1), zstd.WithEncoderCRC(false), zstd.WithSingleSegment(true))
+// zstdWindows are the windows of the encoders of zstd, how far back a match may be: the one of the
+// level, and one of 1 MiB. The encoder of a frame of more than 128 KiB holds twice its window, so
+// a frame takes the smaller one that it fits in, which changes nothing of what it is compressed to.
+var zstdWindows = [2]int{1 << 20, 8 << 20}
+
+// zstdEncoders are the encoders of each window. One holds more than a megabyte from its first
+// frame.
+var zstdEncoders = [len(zstdWindows)]stash.Pool[*zstd.Encoder]{
+	{New: func() *zstd.Encoder { return newZstd(zstdWindows[0]) }},
+	{New: func() *zstd.Encoder { return newZstd(zstdWindows[1]) }},
+}
+
+func newZstd(window int) *zstd.Encoder {
+	// the options are constants: they cannot fail
+	// a single segment declares its content size, which the reference needs, even for the
+	// frames of under 256 bytes that the encoder writes without it otherwise
+	enc, _ := zstd.NewWriter(nil, zstd.WithEncoderLevel(zstd.SpeedDefault), zstd.WithWindowSize(window),
+		zstd.WithEncoderConcurrency(1), zstd.WithEncoderCRC(false), zstd.WithSingleSegment(true))
+	return enc
+}
+
+// zstdFrame appends the frame of src to dst.
+func zstdFrame(dst, src []byte) []byte {
+	i := 0
+	if len(src) > zstdWindows[0] {
+		i = 1
 	}
-	return e.zenc
+	enc := zstdEncoders[i].Get()
+	dst = enc.EncodeAll(src, dst)
+	zstdEncoders[i].Put(enc)
+	return dst
 }
 
 // Zstd is the zstd encoding of the numbers of v.
@@ -99,7 +120,6 @@ func (e *Encoder) zstdStrings(ls lineSet, nulls []bool, rows int) *Node {
 func (e *Encoder) zstdNode(raw []byte, valid int, nulls []bool, rows int, frameBytes func(frame int) int) *Node {
 	node := e.node(IDZstd)
 	frames := (valid + zstdValuesPerFrame - 1) / zstdValuesPerFrame
-	enc := e.zstdEncoder()
 	meta := e.tmp[:0]
 	start := 0
 	for f := range frames {
@@ -107,8 +127,7 @@ func (e *Encoder) zstdNode(raw []byte, valid int, nulls []bool, rows int, frameB
 		src := raw[start : start+size]
 		start += size
 		dst := e.allocDirty(len(src) + len(src)>>10 + 64) // the frame is appended to it
-		out := enc.EncodeAll(src, dst[:0])
-		node.add(out, 1)
+		node.add(zstdFrame(dst[:0], src), 1)
 		values := min(zstdValuesPerFrame, valid-f*zstdValuesPerFrame)
 		e.tmp2 = putUint(protowire.AppendUint(e.tmp2[:0], 1, uint64(size)), 2, uint64(values))
 		meta = protowire.AppendBytes(meta, 2, e.tmp2)

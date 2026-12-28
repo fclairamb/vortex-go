@@ -138,8 +138,12 @@ func (r *ranger) scan(b *body, lo, hi int) (imin, imax, nans int) {
 	if f, ok := r.scanFast(b, lo, hi); ok {
 		return f.imin, f.imax, f.nans
 	}
-	if r.class == scBytes || r.class == scUUID {
+	switch r.class {
+	case scBytes, scUUID:
 		imin, imax = scanBytes(b.bins, b.nulls, lo, hi)
+		return imin, imax, 0
+	case scBool:
+		imin, imax = scanBools(b.bools, b.nulls, lo, hi)
 		return imin, imax, 0
 	}
 	imin, imax = -1, -1
