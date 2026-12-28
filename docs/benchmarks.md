@@ -282,6 +282,8 @@ What the reader does to stay close to the reference, so that a change does not u
   is dropped, not kept for ever;
 - a range of rows is decoded without the rest of its segments: the blocks of integers and the
   codes of the strings that it touches, by the decoders of a whole segment, ahead of the scan;
+  a local file is read the same way, the bytes of these blocks and codes only, when that
+  leaves at least 64 KiB of a segment unread;
 - the rows path of a segment, the one a filter that keeps few rows reads them through,
   opens its nodes once and gives its arrays from a slab the context keeps: a segment
   decoded batch after batch allocates no node and no array once it is running. The

@@ -33,16 +33,20 @@ func decodeBool(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	buf, err := n.Buffer(0)
+	buf, err := n.view(0)
 	if err != nil {
 		return nil, err
 	}
 	if len(buf)*8 < off+rows {
 		return nil, fmt.Errorf("buffer of %d bytes cannot hold %d bits from bit %d", len(buf), rows, off)
 	}
-	valid, err := n.optionalValidity(rows)
+	valid, err := n.optionalValidity(rows, n.lo, n.cnt)
 	if err != nil {
 		return nil, err
 	}
-	return &Array{Type: t, Len: rows, Bits: Bitmap{Bytes: buf, Off: off}, Validity: valid}, nil
+	first := off + n.lo // the bits before the first row are left as they are
+	if err := n.load(0, first/8, (first+n.cnt+7)/8); err != nil {
+		return nil, err
+	}
+	return &Array{Type: t, Len: n.cnt, Bits: Bitmap{Bytes: buf, Off: off}.Slice(n.lo), Validity: valid}, nil
 }

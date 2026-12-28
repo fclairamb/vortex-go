@@ -84,7 +84,7 @@ func decodeVarBinView(n *Node, t DType, rows int) (*Array, error) {
 	if n.NumBuffers() == 0 {
 		return nil, fmt.Errorf("expected at least 1 buffer, got 0")
 	}
-	valid, err := n.optionalValidity(rows)
+	valid, err := n.optionalValidity(rows, 0, rows)
 	if err != nil {
 		return nil, err
 	}

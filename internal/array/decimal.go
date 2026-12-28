@@ -23,16 +23,19 @@ func decodeDecimal(n *Node, t DType, rows int) (*Array, error) {
 	if n.NumBuffers() != 1 {
 		return nil, fmt.Errorf("expected 1 buffer, got %d", n.NumBuffers())
 	}
-	buf, err := n.Buffer(0)
+	buf, err := n.view(0)
 	if err != nil {
 		return nil, err
 	}
 	if len(buf)%w != 0 || len(buf)/w != rows {
 		return nil, fmt.Errorf("buffer of %d bytes, want %d bytes per value for %d values", len(buf), w, rows)
 	}
-	valid, err := n.optionalValidity(rows)
+	valid, err := n.optionalValidity(rows, n.lo, n.cnt)
 	if err != nil {
 		return nil, err
 	}
-	return &Array{Type: t, Len: rows, Data: buf, Width: w, Validity: valid}, nil
+	if err := n.load(0, n.lo*w, (n.lo+n.cnt)*w); err != nil {
+		return nil, err
+	}
+	return &Array{Type: t, Len: n.cnt, Data: buf[n.lo*w : (n.lo+n.cnt)*w], Width: w, Validity: valid}, nil
 }

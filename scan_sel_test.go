@@ -5,10 +5,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"math/rand/v2"
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -191,6 +193,64 @@ func TestScanPartOfSegments(t *testing.T) {
 					t.Errorf("compression %d, rows %d to %d, %d threads: other rows (%v)", comp, r.Start, r.End, procs, err)
 				}
 			}
+		}
+	}
+}
+
+// partReader is a file that notes the bytes it is asked for, and whose reads fail from read ok
+// on when err is set.
+type partReader struct {
+	r    io.ReaderAt
+	err  error
+	mu   sync.Mutex
+	n    int64 // the bytes read
+	read int   // the reads
+	ok   int
+}
+
+func (p *partReader) ReadAt(b []byte, off int64) (int, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.read++; p.err != nil && p.read > p.ok {
+		return 0, p.err
+	}
+	p.n += int64(len(b))
+	return p.r.ReadAt(b, off)
+}
+
+// TestScanReadsPartOfSegments checks that a scan of few rows of a local file reads few bytes of
+// its segments, that the one of a remote file reads them whole, in fewer reads, and that the
+// scan says which read failed.
+func TestScanReadsPartOfSegments(t *testing.T) {
+	raw := selFile(t, None)
+	q := Query{Rows: Range{Start: 30_000, End: 30_100}}
+	cols := []string{"a", "p", "r"} // 8 bytes a row, 480,000 a segment
+	f := openBytes(t, raw)
+	want, err := digestOf(f, q, nil, cols)
+	if err != nil {
+		t.Fatal(err)
+	}
+	scan := func(gap int64, ok int, fail error) (*partReader, string, error) {
+		p := &partReader{r: bytes.NewReader(raw), ok: ok, err: fail}
+		f.r, f.gap = p, gap
+		got, err := digestOf(f, q, nil, cols)
+		return p, got, err
+	}
+	local, got, err := scan(localGap, 0, nil)
+	if err != nil || got != want {
+		t.Errorf("a local file: other rows (%v)", err)
+	}
+	remote, got, err := scan(remoteGap, 0, nil)
+	if err != nil || got != want {
+		t.Errorf("a remote file: other rows (%v)", err)
+	}
+	if local.n > 20_000 || remote.n < 1_000_000 || remote.read >= local.read {
+		t.Errorf("%d bytes in %d reads of a local file, %d in %d of a remote one", local.n, local.read, remote.n, remote.read)
+	}
+	boom := errors.New("boom")
+	for ok := range local.read {
+		if _, _, err := scan(localGap, ok, boom); !errors.Is(err, boom) || errors.Is(err, ErrCorrupt) {
+			t.Errorf("read %d fails: %v", ok, err)
 		}
 	}
 }

@@ -20,6 +20,9 @@ type Options struct {
 	// encoding, whether to carry on: the field then is an Array with Skipped set. The path
 	// is the dotted names of the fields from the root. Tests use it, a scan never does.
 	Tolerate func(path string, err error) bool
+	// Fetch, when not nil, reads the bytes from to to of the segment where they are in seg,
+	// which holds none before: the decoding asks for the ones it reads.
+	Fetch func(from, to int) error
 	// Pool, when not nil, is where a scan takes the buffers of its arrays from.
 	Pool *Pool
 	// Arena, when not nil, is where the buffers of the decoded array come from: the array
@@ -35,7 +38,7 @@ type context struct {
 	table map[string]Decoder
 	opt   Options
 	specs []string
-	bufs  [][]byte
+	bufs  []buffer
 	slab  []Node // the nodes not given out yet
 	// rowArrays are the arrays the rows path gives out, kept from one Decode to the next:
 	// rowAt counts the ones of the current decode. A segment decoded batch after batch then
@@ -166,11 +169,18 @@ func open(seg []byte, specs []string, opt Options) (*context, nodeRef, error) {
 	if len(seg) < 4 {
 		return nil, root, fmt.Errorf("segment of %d bytes has no flatbuffer length", len(seg))
 	}
+	tail := max(0, len(seg)-tailRead)
+	if err := opt.fetch(tail, len(seg)); err != nil {
+		return nil, root, err
+	}
 	fbLen := int(binary.LittleEndian.Uint32(seg[len(seg)-4:]))
 	if fbLen > len(seg)-4 {
 		return nil, root, fmt.Errorf("flatbuffer of %d bytes in a segment of %d", fbLen, len(seg))
 	}
 	body := seg[:len(seg)-4-fbLen]
+	if err := opt.fetch(len(body), tail); err != nil { // the start of a long flatbuffer
+		return nil, root, err
+	}
 	msg, err := fbs.ReadArray(seg[len(body):len(seg)-4], maxDepth)
 	if err != nil {
 		return nil, root, err
@@ -186,6 +196,24 @@ func open(seg []byte, specs []string, opt Options) (*context, nodeRef, error) {
 	return &context{opt: opt, specs: specs, bufs: bufs, table: decoders()}, root, nil
 }
 
+// tailRead is the bytes read at the end of a segment whose flatbuffer is not read yet: more
+// than the ones of most.
+const tailRead = 1 << 10
+
+// fetch reads the bytes from to to of the segment, when they are not there.
+func (o *Options) fetch(from, to int) error {
+	if o.Fetch == nil || from >= to {
+		return nil
+	}
+	return o.Fetch(from, to)
+}
+
+// buffer is a data buffer of an array, and where it starts in its segment.
+type buffer struct {
+	b  []byte
+	at int
+}
+
 // rootOf is the root node of the tree of an array.
 func rootOf(msg fbs.Array) (nodeRef, error) {
 	root, ok, err := msg.Root()
@@ -196,12 +224,12 @@ func rootOf(msg fbs.Array) (nodeRef, error) {
 }
 
 // buffers cuts the data buffers out of body, each one after its padding.
-func buffers(msg fbs.Array, body []byte) ([][]byte, error) {
+func buffers(msg fbs.Array, body []byte) ([]buffer, error) {
 	list, err := msg.Buffers()
 	if err != nil {
 		return nil, err
 	}
-	out := make([][]byte, list.Len())
+	out := make([]buffer, list.Len())
 	pos := 0
 	for i := range out {
 		b, _ := list.At(i) // i < Len, and a struct vector has nothing else to check
@@ -213,7 +241,7 @@ func buffers(msg fbs.Array, body []byte) ([][]byte, error) {
 		if end > len(body) {
 			return nil, fmt.Errorf("buffer %d of %d bytes at %d is past the %d bytes of data", i, b.Length, start, len(body))
 		}
-		out[i] = body[start:end:end]
+		out[i] = buffer{body[start:end:end], start}
 		pos = end
 	}
 	return out, nil
@@ -268,7 +296,7 @@ func (c *context) node(fb fbs.ArrayNode, path string, rows int) (string, *Node, 
 		return "", nil, fmt.Errorf("%s: %d rows, more than the %d the file allows", id, rows, c.opt.MaxRows)
 	}
 	n := c.newNode()
-	n.ctx, n.path = c, path
+	n.ctx, n.path, n.lo, n.cnt = c, path, 0, rows
 	if n.metadata, err = fb.Metadata(); err != nil {
 		return "", nil, err
 	}
@@ -306,6 +334,21 @@ func (n *Node) NumBuffers() int { return len(n.buffers) }
 
 // Buffer returns buffer i of the node.
 func (n *Node) Buffer(i int) ([]byte, error) {
+	b, err := n.view(i)
+	if err != nil {
+		return nil, err
+	}
+	return b, n.load(i, 0, len(b))
+}
+
+// load reads the bytes from to to of buffer i of the node, which view returned.
+func (n *Node) load(i, from, to int) error {
+	at := n.ctx.bufs[n.buffers[i]].at
+	return n.ctx.opt.fetch(at+from, at+to)
+}
+
+// view returns buffer i of the node, whose bytes are there once load has read them.
+func (n *Node) view(i int) ([]byte, error) {
 	if i >= len(n.buffers) {
 		return nil, fmt.Errorf("buffer %d is missing, the node has %d", i, len(n.buffers))
 	}
@@ -313,7 +356,7 @@ func (n *Node) Buffer(i int) ([]byte, error) {
 	if idx >= len(n.ctx.bufs) {
 		return nil, fmt.Errorf("buffer %d is buffer %d of the array, which has %d", i, idx, len(n.ctx.bufs))
 	}
-	return n.ctx.bufs[idx], nil
+	return n.ctx.bufs[idx].b, nil
 }
 
 // Child decodes child i as an array of type t with the given number of rows.
@@ -366,16 +409,17 @@ func (n *Node) Field(i int, name string, t DType, rows int) (*Array, error) {
 
 // Validity decodes child i as the validity of an array of the given number of rows.
 func (n *Node) Validity(i, rows int) (*Bitmap, error) {
-	a, err := n.Child(i, DType{Kind: Bool}, rows)
-	if err != nil {
-		return nil, fmt.Errorf("validity: %w", err)
-	}
-	return &a.Bits, nil
+	return n.validityRange(i, rows, 0, rows)
 }
 
 // validityPart is Validity for the rows that the node is decoded for.
 func (n *Node) validityPart(i, rows int) (*Bitmap, error) {
-	a, err := n.childPart(i, DType{Kind: Bool}, rows)
+	return n.validityRange(i, rows, n.lo, n.cnt)
+}
+
+// validityRange is Validity for the cnt rows from row lo.
+func (n *Node) validityRange(i, rows, lo, cnt int) (*Bitmap, error) {
+	a, err := n.childRange(i, DType{Kind: Bool}, rows, lo, cnt)
 	if err != nil {
 		return nil, fmt.Errorf("validity: %w", err)
 	}
@@ -390,13 +434,14 @@ func (n *Node) noMetadata() error {
 	return nil
 }
 
-// optionalValidity reads the validity child of an encoding that has at most one child.
-func (n *Node) optionalValidity(rows int) (*Bitmap, error) {
+// optionalValidity reads the validity child of an encoding that has at most one child, for the
+// cnt rows from row lo.
+func (n *Node) optionalValidity(rows, lo, cnt int) (*Bitmap, error) {
 	switch n.NumChildren() {
 	case 0:
 		return nil, nil
 	case 1:
-		return n.Validity(0, rows)
+		return n.validityRange(0, rows, lo, cnt)
 	}
 	return nil, fmt.Errorf("expected 0 or 1 child, got %d", n.NumChildren())
 }

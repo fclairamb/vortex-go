@@ -220,16 +220,16 @@ func (r *flat) load() (*array.Array, error) {
 	if err := readFull(r.f.r, buf, off); err != nil {
 		return nil, r.ioErr(err)
 	}
-	return r.decode(buf, r.opt.Arena)
+	return r.decode(buf, r.opt.Arena, nil)
 }
 
 func (r *flat) segLen() int { return int(r.f.segments[r.seg].Length) }
 
 // decode decodes the rows of the segment, in buf, that the scan reads, into buffers of the arena
-// ar.
-func (r *flat) decode(buf []byte, ar *array.Arena) (*array.Array, error) {
+// ar. fetch reads the bytes that it asks for into buf, when they are not there.
+func (r *flat) decode(buf []byte, ar *array.Arena, fetch func(from, to int) error) (*array.Array, error) {
 	opt := r.opt
-	opt.Arena = ar
+	opt.Arena, opt.Fetch = ar, fetch
 	a, err := array.DecodeRange(buf, r.f.arrayEncodings, r.t, r.rows, r.first, r.end-r.first, opt)
 	if err != nil {
 		return nil, r.decodeErr(err)

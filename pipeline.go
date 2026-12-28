@@ -298,7 +298,7 @@ func (l *loader) get(u *unit) (*array.Array, error) {
 	}
 	if u.arr == nil && u.err == nil { // read ahead and not decoded: the scan wants every row
 		ar := l.arrays.NewArena()
-		a, err := u.fl.decode(u.seg, ar)
+		a, err := u.fl.decode(u.seg, ar, nil)
 		u.mu.Lock()
 		u.arr, u.err, u.arena = a, err, ar
 		u.mu.Unlock()
@@ -402,6 +402,21 @@ func (u *unit) lazy(l *loader, seg []byte) bool {
 type extent struct {
 	units    []*unit
 	off, end int64
+	part     bool // of one unit, whose decoding reads what it needs
+}
+
+// partSkip is the least bytes of a segment that a scan does not need for the segment to be read
+// in parts: its end, which holds its tree, then the bytes of the rows, for each of its buffers.
+const partSkip = 64 << 10
+
+// part reports whether the segment of the unit is read in parts. It costs several reads: only a
+// local file is read this way.
+func (u *unit) part(l *loader) bool {
+	if l.gap != localGap || l.f.mapped != nil || (u.late && l.sparse.Load()) {
+		return false
+	}
+	r := u.fl
+	return int64(r.segLen())*int64(r.rows-(r.end-r.first)) >= partSkip*int64(r.rows)
 }
 
 // merge groups the segments of units into reads: by offset, merged when the gap between two
@@ -411,10 +426,16 @@ func (l *loader) merge(units []*unit) []extent {
 	var out []extent
 	for _, u := range units {
 		off, end := u.off(), u.off()+int64(u.fl.segLen())
-		if n := len(out); n > 0 && off-out[n-1].end <= l.gap && max(end, out[n-1].end)-out[n-1].off <= l.maxRead {
-			out[n-1].units = append(out[n-1].units, u)
-			out[n-1].end = max(end, out[n-1].end)
+		if u.part(l) {
+			out = append(out, extent{units: []*unit{u}, off: off, end: end, part: true})
 			continue
+		}
+		if n := len(out); n > 0 && !out[n-1].part {
+			e := &out[n-1]
+			if last := max(end, e.end); off-e.end <= l.gap && last-e.off <= l.maxRead {
+				e.units, e.end = append(e.units, u), last
+				continue
+			}
 		}
 		out = append(out, extent{units: []*unit{u}, off: off, end: end})
 	}
@@ -436,7 +457,9 @@ func (l *loader) read(e extent) {
 		b.refs.Store(int32(len(e.units)))
 	} else {
 		b = l.pool.get(int(pad+e.end-e.off), int32(len(e.units)))
-		err = readFull(l.f.r, b.b[pad:], e.off)
+		if !e.part {
+			err = readFull(l.f.r, b.b[pad:], e.off)
+		}
 	}
 	for _, u := range e.units {
 		var a *array.Array
@@ -449,9 +472,19 @@ func (l *loader) read(e extent) {
 		case !u.dropped():
 			start := pad + u.off() - e.off
 			seg = b.b[start : start+int64(u.fl.segLen())]
-			if !u.lazy(l, seg) {
+			switch {
+			case e.part:
 				ar = u.fl.opt.Pool.NewArena()
-				a, uerr = u.fl.decode(seg, ar)
+				a, uerr = u.fl.decode(seg, ar, func(from, to int) error {
+					err = readFull(l.f.r, seg[from:to], e.off+int64(from))
+					return err
+				})
+				if err != nil {
+					uerr = u.fl.ioErr(err)
+				}
+			case !u.lazy(l, seg):
+				ar = u.fl.opt.Pool.NewArena()
+				a, uerr = u.fl.decode(seg, ar, nil)
 			}
 		}
 		u.finish(b, seg, ar, a, uerr)

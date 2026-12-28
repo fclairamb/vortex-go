@@ -740,8 +740,34 @@ no longer decoded were decoded by the 4 threads, its rows by one.
 *Lesson: the table of the encodings that block a path (attempt 1) said `vortex.alprd` "for a filter"
 only. It blocked the range too: count the rows decoded against the rows read, not only the encodings.*
 
-Still whole for a range: Pco (its pages could be skipped), zstd (its frames), delta, run-end,
-and the bytes of a segment, which are read whole.
+Still whole for a range: Pco (its pages could be skipped), zstd (its frames), delta and run-end.
+
+## The bytes of a range (2026-12-28)
+
+With the decoding of a range in place, reading the file was a third of `gen16/scan_range` at 1 thread:
+15 MB read, in whole segments of about 1 MB, for the 5.5 MB that hold the rows. And on the first
+scan of a file the memory that these bytes go to is new, a page fault every 4 KiB: the range decoding
+alone gained nothing there (12.5 and 12.3 ms).
+
+A segment of a **local** file of which the scan does not need 64 KiB (`partSkip`) is now read by its
+decoding: its last 1 KiB, which holds its tree, then for each buffer the bytes of the rows
+(`array.Options.Fetch`; `Node.view` gives a buffer whose bytes are not there yet, `Node.load` reads
+them). A buffer that a decoder asks for as a whole is read whole. A remote file is read as before, whole
+segments merged: there a read is a round trip, and the tree has to come before the rest.
+
+Pairs in turn, container, against the range decoding alone:
+
+| case | 1 thread | 4 threads |
+|---|---|---|
+| `gen16/scan_range`, 30 to 50 scans | 7.6 → 5.5 ms (−28 to −41 %) | 2.6 → 2.3 ms (−7 to −10 %) |
+| `gen16/scan_range`, the first scan | 12.3 → 7.9 ms (−35 %) | |
+| `tpch_lineitem/scan_range` | 0.58 → 0.44 ms (−19 to −37 %) | 0.85 → 0.60 ms (−31 %) |
+
+The two changes together: `gen16/scan_range` takes 0.44 times what it took at 1 thread, 0.49 at 4.
+`clickbench_hits`, whose segments are small, has nothing to skip and does not move.
+
+A test decodes every array of the tests of `internal/array` from a segment filled with another
+byte until its decoding asks for the real ones, then makes each of these reads fail.
 
 ## The cores of a small write (2026-12-17)
 

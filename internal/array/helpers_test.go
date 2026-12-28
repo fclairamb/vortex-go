@@ -3,6 +3,7 @@ package array
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"math"
 	"strings"
@@ -195,14 +196,44 @@ func sameAsRanges(t *testing.T, seg []byte, dt DType, rows int, all *Array) {
 		{min(1, rows), rows}, {max(0, rows-1), rows}, {min(1023, rows), min(1025, rows)},
 	} {
 		lo, n := r[0], r[1]-r[0]
+		what := fmt.Sprintf("rows %d to %d", lo, r[1])
 		got, err := DecodeRange(seg, specs, dt, rows, lo, n, Options{})
 		if err != nil {
-			t.Fatalf("rows %d to %d: %v", lo, r[1], err)
+			t.Fatalf("%s: %v", what, err)
 		}
-		if got.Len != n {
-			t.Fatalf("rows %d to %d: %d rows", lo, r[1], got.Len)
+		sameArray(t, what, got, all.Slice(lo, n))
+		if rows < 5000 {
+			sameWhenFetched(t, what, seg, dt, rows, lo, n, got)
 		}
-		sameArray(t, fmt.Sprintf("rows %d to %d", lo, r[1]), got, all.Slice(lo, n))
+	}
+}
+
+// sameWhenFetched checks that a range decodes the same from a segment that holds other bytes
+// than its own until the decoding asks for them, and that the error of any of its reads is the
+// one of the decoding.
+func sameWhenFetched(t *testing.T, what string, seg []byte, dt DType, rows, lo, n int, want *Array) {
+	t.Helper()
+	failed := errors.New("the read failed")
+	for fail := 0; ; fail++ {
+		buf := bytes.Repeat([]byte{0xa5}, len(seg))
+		reads := 0
+		got, err := DecodeRange(buf, specs, dt, rows, lo, n, Options{Fetch: func(from, to int) error {
+			if reads++; reads > fail {
+				return failed
+			}
+			copy(buf[from:to], seg[from:to])
+			return nil
+		}})
+		if reads <= fail {
+			if err != nil {
+				t.Fatalf("%s, fetched: %v", what, err)
+			}
+			sameArray(t, what+", fetched", got, want)
+			return
+		}
+		if !errors.Is(err, failed) {
+			t.Fatalf("%s: read %d fails, the decoding says %v", what, fail, err)
+		}
 	}
 }
 

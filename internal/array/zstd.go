@@ -103,7 +103,7 @@ func decodeZstd(n *Node, t DType, rows int) (*Array, error) {
 	if err != nil {
 		return nil, err
 	}
-	valid, err := n.optionalValidity(rows)
+	valid, err := n.optionalValidity(rows, 0, rows)
 	if err != nil {
 		return nil, err
 	}
