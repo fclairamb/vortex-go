@@ -4,9 +4,9 @@ import (
 	"encoding/binary"
 	"hash/maphash"
 	"math/bits"
-	"sync"
 
 	"github.com/fclairamb/vortex-go/internal/encode"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -148,7 +148,8 @@ func sampled[T any](
 	sv, sn := r.sample(c, v), c.sampleNulls(nulls, sampleRuns(len(v), func(int, int) {}))
 	plain := r.cost(sv, sn)
 	best, bestCost := sPlain, plain
-	trial := at{e: c.trial, depth: x.depth, trial: true, parent: x.parent, excl: x.excl}
+	e := trials.Get()
+	trial := at{e: e, depth: x.depth, trial: true, parent: x.parent, excl: x.excl}
 	for _, s := range l.s[:l.n] {
 		if deferred && s == sDict {
 			continue
@@ -159,8 +160,9 @@ func sampled[T any](
 				best, bestCost = s, k
 			}
 		}
-		c.trial.Reset()
+		e.Reset()
 	}
+	trials.Put(e)
 	c.raw.restore(raw)
 	c.nulls.restore(bools)
 	c.bins.restore(bins)
@@ -307,7 +309,7 @@ type valueSet struct {
 	count [2][]int32 // the rows of the value of each slot, 0 for an empty slot
 }
 
-var valueSets = sync.Pool{New: func() any { return new(valueSet) }}
+var valueSets = stash.Pool[*valueSet]{New: func() *valueSet { return new(valueSet) }}
 
 // table is table i of the set, of size empty slots.
 func (s *valueSet) table(i, size int) ([]uint64, []int32) {
@@ -327,7 +329,7 @@ const firstSlots = 1 << 10
 // array is tried: more than half of the values are distinct, and the most frequent one cannot
 // be nine tenths of them.
 func spread[T encode.Int](v []T, nulls []bool, st *intStats) {
-	s := valueSets.Get().(*valueSet)
+	s := valueSets.Get()
 	defer valueSets.Put(s)
 	// the table has an empty slot for each value it holds, so that it always has one: it
 	// stops at the value that makes more than half of them distinct, and integers of 8 or 16

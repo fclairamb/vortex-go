@@ -9,6 +9,7 @@ import (
 	"github.com/fclairamb/vortex-go/internal/compress"
 	"github.com/fclairamb/vortex-go/internal/encode"
 	"github.com/fclairamb/vortex-go/internal/flatbuf"
+	"github.com/fclairamb/vortex-go/internal/stash"
 	"github.com/fclairamb/vortex-go/internal/unsafex"
 )
 
@@ -40,7 +41,7 @@ func (w *Writer) compressor(c *column) *compress.Compressor {
 // their column: the next writers take them, with the memory they have, in place of growing
 // their own from nothing. A compressor of strings holds much more than one of numbers, so they
 // do not mix. What a compressor makes of a chunk does not depend on the chunks it has seen.
-var compressors [dVars + 1]sync.Pool
+var compressors [dVars + 1]stash.Pool[*compress.Compressor]
 
 // newCompressor returns a compressor of the mode and of the edition of the file, for a column
 // of data of this kind.
@@ -49,18 +50,18 @@ func (w *Writer) newCompressor(kind dataKind) *compress.Compressor {
 	if w.opt.Compression == Compact {
 		mode = compress.Compact
 	}
-	if cp, ok := compressors[kind].Get().(*compress.Compressor); ok {
+	if cp := compressors[kind].Get(); cp != nil {
 		cp.Configure(mode, w.limit)
 		return cp
 	}
 	return compress.NewLimited(mode, w.limit)
 }
 
-// releaseCompressors gives the compressors of the columns under l back, once the file is
-// written: nothing of what they made is read any more.
-func releaseCompressors(l *layoutBuild) {
+// releaseColumns gives the compressors and the buffers of the columns under l back, once the file
+// is written: nothing of what they made is read any more.
+func releaseColumns(l *layoutBuild) {
 	for _, k := range l.kids {
-		releaseCompressors(k)
+		releaseColumns(k)
 	}
 	c := l.col
 	if c == nil || c.wide { // a compressor of wide rows holds too much to be kept
@@ -76,12 +77,14 @@ func releaseCompressors(l *layoutBuild) {
 			q.comp.Reset()
 			pool.Put(q.comp)
 		}
+		q.release()
 	}
 	if c.last.comp != nil {
 		c.last.comp.Reset()
 		pool.Put(c.last.comp)
 	}
-	c.comp, c.free, c.last.comp = nil, nil, nil
+	c.release()
+	c.rowBuffer, c.comp, c.free, c.last.comp = rowBuffer{}, nil, nil, nil
 }
 
 // ptypeOf is the type of the compressor of the numbers of a column of kind k. A Float16 is not
@@ -184,15 +187,14 @@ func (w *Writer) compressNumbers(p compress.PType, raw []byte) *encode.Node {
 
 // waiting is a full chunk of a column that waits to be compressed, then written.
 type waiting struct {
-	c     *column
-	buf   *body
+	c *column
+	rowBuffer
 	comp  *compress.Compressor
 	node  *encode.Node // the compressed array, nil for the plain one
-	arena []byte
-	uuids []byte // the bytes of the rows of a uuid column, end to end: node is their array
-	stats astat  // the statistics of the rows, found with the compressed array
-	cost  int    // about what compressing it costs: the bytes of its rows, at most chunkBytes
-	bare  bool   // the chunk has no statistics, see Writer.chunkStats
+	uuids []byte       // the bytes of the rows of a uuid column, end to end: node is their array
+	stats astat        // the statistics of the rows, found with the compressed array
+	cost  int          // about what compressing it costs: the bytes of its rows, at most chunkBytes
+	bare  bool         // the chunk has no statistics, see Writer.chunkStats
 }
 
 // queueLen is the chunks that wait at most, when WriteOptions.Buffer sets no size: enough for
@@ -225,15 +227,14 @@ func (w *Writer) queueChunk(c *column) {
 	if n := len(c.free); n > 0 {
 		q, c.free = c.free[n-1], c.free[:n-1]
 	} else {
-		q = &waiting{c: c, buf: newBody(c.t)}
+		q = &waiting{c: c, rowBuffer: newBuffer(c.t)}
 		if c.slots++; c.slots == 1 {
 			q.comp = w.compressor(c) // the one of the dictionaries: they never work at once
 		} else {
 			q.comp = w.newCompressor(c.buf.kind)
 		}
 	}
-	c.buf, q.buf = q.buf, c.buf
-	c.arena, q.arena = q.arena, c.arena
+	c.rowBuffer, q.rowBuffer = q.rowBuffer, c.rowBuffer
 	q.bare = !w.chunkStats()
 	q.cost = min(c.size, chunkBytes) // past a full chunk, the type of the rows says more than their size
 	c.waiting++
