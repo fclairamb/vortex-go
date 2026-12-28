@@ -7,6 +7,7 @@ import (
 	"io"
 	"math/rand/v2"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -504,5 +505,39 @@ func TestNoNullsOnANonNullableField(t *testing.T) {
 	f, _ := writeFile(t, NewSchema(Field{"a", Int32Type()}), []Data{Of([]int32{1, 2}).Nulls([]bool{false, false})})
 	if f.NumRows() != 2 {
 		t.Fatal(f.NumRows())
+	}
+}
+
+// TestRowBuffersReused writes the same files again in the buffers of the writers before, whose
+// columns had nulls or had none: the bytes are the same.
+func TestRowBuffersReused(t *testing.T) {
+	rows := 3 * rowBlock
+	nums, bools, strs, bins := make([]int64, rows), make([]bool, rows), make([]string, rows), make([][]byte, rows)
+	decs, nulls := make([]Decimal, rows), make([]bool, rows)
+	for i := range rows {
+		nums[i], bools[i], strs[i] = int64(i*i), i%3 == 0, "row "+strconv.Itoa(i*7919%rows)
+		bins[i], decs[i], nulls[i] = []byte(strs[i]), DecimalFromInt64(int64(i)), i%5 == 0
+	}
+	types := []Type{Int64Type(), BoolType(), Utf8Type(), BinaryType(), DecimalOf(12, 2)}
+	write := func(nullable bool) []byte {
+		fields, cols := make([]Field, len(types)), []Data{Of(nums), OfBools(bools), OfStrings(strs), OfBytes(bins), OfDecimals(decs)}
+		for i, ty := range types {
+			if nullable {
+				ty, cols[i] = ty.AsNullable(), cols[i].Nulls(nulls)
+			}
+			fields[i] = Field{strconv.Itoa(i), ty}
+		}
+		var out bytes.Buffer
+		w := NewWriter(&out, NewSchema(fields...), WriteOptions{})
+		if err := errors.Join(w.Write(cols...), w.Close()); err != nil {
+			t.Fatal(err)
+		}
+		return out.Bytes()
+	}
+	with, without := write(true), write(false)
+	for range 3 {
+		if !bytes.Equal(write(true), with) || !bytes.Equal(write(false), without) {
+			t.Fatal("a file differs from the first one")
+		}
 	}
 }

@@ -49,7 +49,7 @@ func Pco[T Number](e *Encoder, v []T, nulls []bool) *Node {
 
 // pcoNode returns the node, and the bytes of its chunk metadata buffers.
 func pcoNode[T Number](e *Encoder, v []T, nulls []bool) (*Node, int) {
-	st := pcoStates.Get().(*pcoState)
+	st := pcoStates.Get()
 	defer pcoStates.Put(st)
 	w := unsafex.Size[T]()
 	src := unsafex.Bytes(v)

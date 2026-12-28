@@ -97,7 +97,7 @@ func TestTrialGates(t *testing.T) {
 	if !has(c.top(), sDict) || !has(c.top(), sSparse) {
 		t.Error("at the top, the dictionary and the sparse array are tried on the sample")
 	}
-	trial := at{e: c.trial, trial: true}
+	trial := at{e: trials.Get(), trial: true}
 	if has(trial, sDict) || has(trial, sSparse) {
 		t.Error("in a trial, distinct values are neither a dictionary nor a sparse array")
 	}

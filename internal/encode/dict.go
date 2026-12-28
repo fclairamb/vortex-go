@@ -79,7 +79,7 @@ type dictTables struct {
 // returns the number of codes and the code of null, -1 when no row is null.
 func (e *Encoder) classify(k *keys, rows int, nulls []bool) (distinct, nullCode int) {
 	if e.dt == nil {
-		e.dt = dictStates.Get().(*dictTables)
+		e.dt = dictStates.Get()
 	}
 	e.dt.codes = grow(e.dt.codes, rows)
 	e.dt.first = grow(e.dt.first, rows+1)
