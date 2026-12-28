@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -411,6 +412,42 @@ func TestLoaderWaitsForTheConsumer(t *testing.T) {
 		t.Fatal("a unit past the read-ahead is read")
 	}
 	ld.close()
+}
+
+// TestReadAhead checks how far ahead a scan of 3 columns goes: two rows of its chunks, except on
+// one core, where only a remote reader is worth it. And the large segments of a mapped file are not
+// merged: it has no read to save.
+func TestReadAhead(t *testing.T) {
+	path := writeSelFile(t, None)
+	for _, c := range []struct {
+		name           string
+		open           func(string) (*File, error)
+		gap            int64
+		workers, ahead int
+		merged         bool
+	}{
+		{"local, 1 core", OpenFile, localGap, 1, 2, true},
+		{"local, 2 cores", OpenFile, localGap, 2, 6, true},
+		{"remote, 1 core", OpenFile, remoteGap, 1, 6, true},
+		{"mapped, 2 cores", OpenMapped, localGap, 2, 6, false},
+	} {
+		f, err := c.open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.gap, f.maxRead = c.gap, remoteMax
+		p, err := f.plan(&scanOptions{batchRows: maxBatchRows, columns: []string{"f", "a", "p"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		ld := newLoader(context.Background(), f, p, c.workers)
+		reads := len(ld.merge(slices.Clone(ld.units[:3])))
+		if ld.ahead != c.ahead || (reads < 3) != c.merged {
+			t.Errorf("%s: %d segments ahead, 3 of them in %d reads", c.name, ld.ahead, reads)
+		}
+		ld.close()
+		_ = f.Close()
+	}
 }
 
 // A flat of more rows than maxFlatRows is corruption.
