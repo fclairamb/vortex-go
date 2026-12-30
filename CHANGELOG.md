@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.2](https://github.com/fclairamb/vortex-go/compare/v0.5.1...v0.5.2) (2026-12-30)
+
+
+### Bug Fixes
+
+* **deps:** update module github.com/parquet-go/parquet-go to v0.34.2 ([#160](https://github.com/fclairamb/vortex-go/issues/160)) ([c8563a7](https://github.com/fclairamb/vortex-go/commit/c8563a7ab3944969e33afc1ea46278d87d6ccc4c))
+
 ## [0.5.1](https://github.com/fclairamb/vortex-go/compare/v0.5.0...v0.5.1) (2026-12-28)
 
 
